@@ -10,7 +10,13 @@ import cron from "node-cron";
 import getPdf from "../lib/getInvoice";
 import { BadRequestError } from "../errors/http.errors";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// Initialize Stripe only if STRIPE_SECRET_KEY is provided
+const getStripe = () => {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    throw new Error("STRIPE_SECRET_KEY is not configured. Please set it in your .env file.");
+  }
+  return new Stripe(process.env.STRIPE_SECRET_KEY);
+};
 
 const getFileUrl = (file) => {
   if (!file) {
@@ -118,6 +124,7 @@ export class BookingController {
   });
 
   checkout = async (booking: Booking, bike: Bike) => {
+    const stripe = getStripe();
     const lineItems = [
       {
         price_data: {
@@ -148,6 +155,7 @@ export class BookingController {
 
   handleWebhook = asyncHandler(async (request: any, response: Response) => {
     try {
+      const stripe = getStripe();
       const signature = request.headers["stripe-signature"] as string;
 
       let event: Stripe.Event;
@@ -155,6 +163,9 @@ export class BookingController {
       const rawBody = request?.rawBody; // Use the raw body
 
       try {
+        if (!process.env.STRIPE_WEBHOOK_SECRET) {
+          throw new Error("STRIPE_WEBHOOK_SECRET is not configured");
+        }
         event = stripe.webhooks.constructEvent(
           rawBody,
           signature,

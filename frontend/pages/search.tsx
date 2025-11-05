@@ -26,7 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import getFileUrl from "@/lib/getFileUrl";
 import { format } from "date-fns";
@@ -101,7 +101,7 @@ export default function Search() {
       latitude,
       longitude,
     ],
-    keepPreviousData: true,
+    placeholderData: (previousData) => previousData,
     queryFn: async () => {
       const obj = {
         address,
@@ -176,6 +176,11 @@ export default function Search() {
                   onSelect={setDate}
                   numberOfMonths={2}
                   showOutsideDays={true}
+                  disabled={(date) => {
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    return date < today;
+                  }}
                   className="rounded-md border p-2"
                 />
               </PopoverContent>

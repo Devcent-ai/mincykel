@@ -44,6 +44,8 @@ import { Label } from "@/components/ui/label";
 import { differenceInCalendarDays, format } from "date-fns";
 import { DateRange } from "react-day-picker";
 import accessories from "@/data/accessories";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 
 export const getServerSideProps = (async (context) => {
   const { id } = context.params;
@@ -73,26 +75,42 @@ export default function BikeDetails({ bike: bikeData }: { bike: any }) {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="grid relative grid-cols-1 lg:grid-cols-6 gap-y-6 sm:gap-5">
         <div className="col-span-4">
-          <img
-            src={getFileUrl(bike?.images[activeImage].path)}
-            alt={bike?.brand + " " + bike?.model}
-            className="w-full border rounded-lg mb-4 h-[480px] object-cover"
-          />
-          <div className="grid grid-cols-5 mb-5 gap-4">
-            {bike?.images.map((image: any, index: number) => (
-              <a
-                className="cursor-pointer"
-                onClick={() => setActiveImage(index)}
-                key={index}
-              >
-                <img
-                  src={getFileUrl(image.path)}
-                  alt={bike?.brand + " " + bike?.model}
-                  className="w-full border rounded-lg object-cover h-[100px]"
-                />
-              </a>
-            ))}
-          </div>
+          {bike?.images && bike.images.length > 0 ? (
+            <>
+              <img
+                src={getFileUrl(bike?.images[activeImage]?.path || bike?.images[activeImage])}
+                alt={bike?.brand + " " + bike?.model}
+                className="w-full border rounded-lg mb-4 h-[480px] object-cover"
+                onError={(e) => {
+                  // Fallback if image fails to load
+                  (e.target as HTMLImageElement).src = "/bicycle.png";
+                }}
+              />
+              <div className="grid grid-cols-5 mb-5 gap-4">
+                {bike.images.map((image: any, index: number) => (
+                  <a
+                    className="cursor-pointer"
+                    onClick={() => setActiveImage(index)}
+                    key={index}
+                  >
+                    <img
+                      src={getFileUrl(image?.path || image)}
+                      alt={bike?.brand + " " + bike?.model}
+                      className="w-full border rounded-lg object-cover h-[100px]"
+                      onError={(e) => {
+                        // Fallback if image fails to load
+                        (e.target as HTMLImageElement).src = "/bicycle.png";
+                      }}
+                    />
+                  </a>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="w-full border rounded-lg mb-4 h-[480px] bg-gray-100 flex items-center justify-center">
+              <p className="text-gray-400">No images available</p>
+            </div>
+          )}
 
           <BikeHeader
             brand={bike?.brand}
@@ -755,8 +773,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuth } from "@/context/auth.context";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
-import { useMutation, useQuery } from "react-query";
 
 function ReviewDialog({
   open,

@@ -4,5 +4,8 @@
     ],
     "ext": "ts",
     "ignore": [],
-    "exec": "ts-node ./src/index.ts"
+    "execMap": {
+        "ts": "node_modules/.bin/ts-node.cmd"
+    },
+    "exec": "node_modules/.bin/ts-node.cmd --files ./src/index.ts"
 }

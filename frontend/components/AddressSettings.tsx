@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 import useConfirmModal from "@/hooks/useConfirmModal";
 import { toast } from "sonner";
 import ConfirmModal from "./modals/ConfirmModal";

@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/auth.context";
 import axios from "axios";
 import { useSearchParams } from "next/navigation";
-import { useMutation, useQuery } from "react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import getFileUrl from "@/lib/getFileUrl";
 import { format } from "date-fns";

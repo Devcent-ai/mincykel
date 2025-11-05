@@ -64,18 +64,18 @@ const BottomBar: React.FC = () => (
       <p className="text-white">© 2025 MinCykel</p>
 
       <div className="flex gap-6">
-        <a href="#" className="text-white hover:text-primary">
+        <a href="#" className="text-white hover:text-green-300 transition-colors">
           Imprint
         </a>
-        <a href="#" className="text-white hover:text-primary">
+        <a href="#" className="text-white hover:text-green-300 transition-colors">
           Terms
         </a>
-        <a href="#" className="text-white hover:text-primary">
+        <a href="#" className="text-white hover:text-green-300 transition-colors">
           Privacy
         </a>
       </div>
 
-      <button className="flex items-center gap-2 text-white hover:text-primary">
+      <button className="flex items-center gap-2 text-white hover:text-green-300 transition-colors">
         <Globe className="w-4 h-4" />
         <span>English (EN)</span>
       </button>
@@ -99,7 +99,7 @@ const FooterSection: React.FC<FooterSectionProps> = ({ title, links }) => (
         <li key={label}>
           <a
             href={href}
-            className="text-white hover:text-primary transition-colors"
+            className="text-white hover:text-green-300 transition-colors"
           >
             {label}
           </a>

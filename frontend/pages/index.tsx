@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/carousel";
 import BikeCard from "@/components/BikeCard";
 import { useRouter } from "next/router";
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 import BikeCardSkeleton from "@/components/BikeCardSkeleton";
@@ -64,35 +64,119 @@ function SearchBar() {
   });
 
   const [quantity, setQuantity] = useState<any>("");
+  
+  const [errors, setErrors] = useState<{
+    address?: string;
+    date?: string;
+    quantity?: string;
+  }>({});
+
+  const handleSearch = () => {
+    const newErrors: typeof errors = {};
+
+    // Validate address
+    if (!address?.formatted_address || address?.formatted_address.trim() === "") {
+      newErrors.address = "Please select a location";
+    }
+
+    // Validate dates
+    if (!date?.from || !date?.to) {
+      newErrors.date = "Please select both start and end dates";
+    } else {
+      // Check if dates are in the past
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const fromDate = new Date(date.from);
+      fromDate.setHours(0, 0, 0, 0);
+      
+      if (fromDate < today) {
+        newErrors.date = "Start date cannot be in the past";
+      }
+    }
+
+    // Validate quantity
+    if (!quantity || quantity.trim() === "" || parseInt(quantity) < 1) {
+      newErrors.quantity = "Please enter a valid number of bikes (minimum 1)";
+    }
+
+    // Set errors
+    setErrors(newErrors);
+
+    // If there are errors, don't proceed
+    if (Object.keys(newErrors).length > 0) {
+      return;
+    }
+
+    // Clear errors and proceed with search
+    setErrors({});
+    router.push(
+      `/search?address=${
+        address?.formatted_address
+      }&numberOfBikes=${quantity}&from=${format(
+        date?.from,
+        "yyyy-MM-dd"
+      )}&to=${format(date?.to, "yyyy-MM-dd")}&latitude=${
+        address?.latitude
+      }&longitude=${address?.longitude}`
+    );
+  };
+
+  const isFormValid = () => {
+    return (
+      address?.formatted_address &&
+      date?.from &&
+      date?.to &&
+      quantity &&
+      parseInt(quantity) >= 1
+    );
+  };
 
   return (
     <>
       <div className="flex flex-col sm:flex-row items-center gap-4 bg-white rounded-lg sm:rounded-full p-2 shadow-lg max-w-4xl mx-auto">
-        <div className="flex-1 sm:border-l-0 sm:border-r-0 sm:rounded-none sm:border-y-0 rounded-lg text-sm sm:w-fit border w-full sm:bg-white bg-slate-100 flex items-center px-4">
-          <Search className="h-5 w-5 text-gray-400" />
-          <Autocomplete
-            apiKey={"AIzaSyDmgrmJuvPpY95DES70wZfBFJMh4E-6xcc"}
-            onPlaceSelected={(place) =>
-              setAddress({
-                formatted_address: place?.formatted_address,
-                latitude: place?.geometry?.location.lat(),
-                longitude: place?.geometry?.location.lng(),
-              })
-            }
-            options={{
-              types: ["geocode"], // Focus on geographic addresses
-              fields: ["address_components", "geometry", "formatted_address"],
-              strictBounds: false,
-            }}
-            className="w-full bg-transparent p-2 focus:outline-none"
-          />
+        <div className="flex-1 sm:border-l-0 sm:border-r-0 sm:rounded-none sm:border-y-0 rounded-lg text-sm sm:w-fit border w-full sm:bg-white bg-slate-100 flex flex-col">
+          <div className="flex items-center px-4">
+            <Search className="h-5 w-5 text-gray-400" />
+            <Autocomplete
+              apiKey={"AIzaSyDmgrmJuvPpY95DES70wZfBFJMh4E-6xcc"}
+              onPlaceSelected={(place) => {
+                setAddress({
+                  formatted_address: place?.formatted_address,
+                  latitude: place?.geometry?.location.lat(),
+                  longitude: place?.geometry?.location.lng(),
+                });
+                // Clear error when address is selected
+                if (errors.address) {
+                  setErrors((prev) => ({ ...prev, address: undefined }));
+                }
+              }}
+              options={{
+                types: ["geocode"], // Focus on geographic addresses
+                fields: ["address_components", "geometry", "formatted_address"],
+                strictBounds: false,
+              }}
+              className={cn(
+                "w-full bg-transparent p-2 focus:outline-none",
+                errors.address && "border-red-500"
+              )}
+            />
+          </div>
+          {errors.address && (
+            <p className="text-xs text-red-500 px-4 pb-1">{errors.address}</p>
+          )}
         </div>
 
-        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex items-center px-4">
+        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col">
           <Popover>
             <PopoverTrigger asChild>
-              <a className="flex items-center gap-2 font-medium text-gray-500 cursor-pointer">
-                <CalendarIcon className="h-5 w-5 text-gray-400" />
+              <a className={cn(
+                "flex items-center gap-2 font-medium cursor-pointer px-4 py-2",
+                errors.date ? "text-red-500" : "text-gray-500"
+              )}>
+                <CalendarIcon className={cn(
+                  "h-5 w-5",
+                  errors.date ? "text-red-400" : "text-gray-400"
+                )} />
                 {date?.from && date?.to ? (
                   <span className="ml-2">
                     {format(date.from, "dd MMM")} - {format(date.to, "dd MMM")}
@@ -106,43 +190,58 @@ function SearchBar() {
               <Calendar
                 mode="range"
                 selected={date}
-                onSelect={setDate}
+                onSelect={(selectedDate) => {
+                  setDate(selectedDate);
+                  // Clear error when date is selected
+                  if (errors.date) {
+                    setErrors((prev) => ({ ...prev, date: undefined }));
+                  }
+                }}
                 numberOfMonths={2}
                 pagedNavigation
                 showOutsideDays={false}
+                disabled={(date) => {
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  return date < today;
+                }}
                 className="rounded-md border p-2"
               />
             </PopoverContent>
           </Popover>
+          {errors.date && (
+            <p className="text-xs text-red-500 px-4 pb-1">{errors.date}</p>
+          )}
         </div>
 
-        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  !border-l rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex items-center px-4">
+        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  !border-l rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col">
           <input
             type="number"
             placeholder="Number of bikes"
             min="1"
-            className="w-full p-2 bg-transparent  focus:outline-none"
+            className={cn(
+              "w-full p-2 bg-transparent focus:outline-none",
+              errors.quantity && "border-red-500"
+            )}
             value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
+            onChange={(e) => {
+              setQuantity(e.target.value);
+              // Clear error when quantity is entered
+              if (errors.quantity) {
+                setErrors((prev) => ({ ...prev, quantity: undefined }));
+              }
+            }}
           />
+          {errors.quantity && (
+            <p className="text-xs text-red-500 px-4 pb-1">{errors.quantity}</p>
+          )}
         </div>
 
         <button
-          onClick={() => {
-            router.push(
-              `/search?address=${
-                address?.formatted_address
-              }&quantity=${quantity}&from=${format(
-                date?.from,
-                "yyyy-MM-dd"
-              )}&to=${format(date?.to, "yyyy-MM-dd")}&latitude=${
-                address?.latitude
-              }&longitude=${address?.longitude}`
-            );
-          }}
+          onClick={handleSearch}
           className={cn(
             "bg-primary hover:bg-[#307448] sm:w-fit w-full text-white px-6 py-2 rounded-full cursor-pointer transition-colors",
-            !address?.formatted_address ? "opacity-50 pointer-events-none" : ""
+            !isFormValid() && "opacity-50 cursor-not-allowed"
           )}
         >
           Search

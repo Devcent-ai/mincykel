@@ -44,11 +44,18 @@ function validateAmount(amount) {
   );
 }
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+// Initialize Stripe only if STRIPE_SECRET_KEY is provided
+const getStripe = () => {
+  if (!process.env.STRIPE_SECRET_KEY) {
+    throw new Error("STRIPE_SECRET_KEY is not configured. Please set it in your .env file.");
+  }
+  return new Stripe(process.env.STRIPE_SECRET_KEY);
+};
 
 export class RentController {
   requestPaymentCheckout = asyncHandler(
     async (request: Request, response: Response) => {
+      const stripe = getStripe();
       const { bikeId, quantity, total } = request.body;
 
       const bike = await AppDataSource.getRepository(Bike).findOne({

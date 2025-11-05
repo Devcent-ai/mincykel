@@ -1,7 +1,7 @@
 import authService from "@/services/auth.service";
 import axios from "axios";
 
-export const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL as string;
+export const PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const api = axios.create({
   baseURL: PUBLIC_API_URL + "/api",
@@ -9,10 +9,19 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = authService.getToken();
-  const current_org = JSON.parse(localStorage.getItem("active_org"));
+  const activeOrg = localStorage.getItem("active_org");
   if (token) {
     config.headers["Authorization"] = `Bearer ${token}`;
-    config.headers["x-organization-id"] = current_org;
+    if (activeOrg) {
+      try {
+        const parsed = JSON.parse(activeOrg);
+        // Ensure header value is always a string
+        config.headers["x-organization-id"] = String(parsed);
+      } catch (e) {
+        // If parsing fails, just use the raw value as string
+        config.headers["x-organization-id"] = String(activeOrg);
+      }
+    }
   }
   return config;
 });

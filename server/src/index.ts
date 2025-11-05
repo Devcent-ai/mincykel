@@ -150,38 +150,68 @@ app.post(
       throw new BadRequestError("File size exceeds the maximum limit of 5MB.");
     }
 
-    // Initialize S3 client
-    const s3Client = new S3Client({
-      endpoint: process.env.AWS_ENDPOINT!,
-      region: process.env.AWS_REGION!,
-      credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-      },
-    });
+    // Check if AWS credentials are configured
+    if (
+      !process.env.AWS_ENDPOINT ||
+      !process.env.AWS_REGION ||
+      !process.env.AWS_ACCESS_KEY_ID ||
+      !process.env.AWS_SECRET_ACCESS_KEY ||
+      !process.env.AWS_BUCKET_NAME
+    ) {
+      // Fallback to local storage: return a mock signed URL that will use local upload
+      const fileExtension = fileName.split(".").pop();
+      const uniqueFileName = `${uuidv4()}.${fileExtension}`;
+      const key = `uploads/${uniqueFileName}`;
+      
+      // Return a special marker indicating local storage should be used
+      return res.json({ 
+        signedUrl: null, 
+        useLocalStorage: true,
+        fileName: uniqueFileName,
+        fileUrl: `/uploads/${uniqueFileName}`, 
+        key: `/${key}` 
+      });
+    }
 
-    // Generate a unique file key to prevent overwriting
-    const fileExtension = fileName.split(".").pop();
-    const uniqueFileName = `${uuidv4()}.${fileExtension}`;
-    const key = `uploads/${uniqueFileName}`;
+    try {
+      // Initialize S3 client
+      const s3Client = new S3Client({
+        endpoint: process.env.AWS_ENDPOINT!,
+        region: process.env.AWS_REGION!,
+        credentials: {
+          accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
+          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+        },
+      });
 
-    // Create the command to put the object in S3
-    const command = new PutObjectCommand({
-      Bucket: process.env.AWS_BUCKET_NAME!,
-      Key: key,
-      ContentType: fileType,
-    });
+      // Generate a unique file key to prevent overwriting
+      const fileExtension = fileName.split(".").pop();
+      const uniqueFileName = `${uuidv4()}.${fileExtension}`;
+      const key = `uploads/${uniqueFileName}`;
 
-    // Generate a signed URL
-    const signedUrl = await getSignedUrl(s3Client, command, {
-      expiresIn: 3600,
-    });
+      // Create the command to put the object in S3
+      const command = new PutObjectCommand({
+        Bucket: process.env.AWS_BUCKET_NAME!,
+        Key: key,
+        ContentType: fileType,
+      });
 
-    // Construct the final file URL that will be accessible after upload
-    const fileUrl = `${process.env.AWS_ENDPOINT}/${key}`;
+      // Generate a signed URL
+      const signedUrl = await getSignedUrl(s3Client, command, {
+        expiresIn: 3600,
+      });
 
-    // Return the signed URL and file URL to the client
-    return res.json({ signedUrl, fileUrl, key: `/${key}` });
+      // Construct the final file URL that will be accessible after upload
+      const fileUrl = `${process.env.AWS_ENDPOINT}/${key}`;
+
+      // Return the signed URL and file URL to the client
+      return res.json({ signedUrl, fileUrl, key: `/${key}` });
+    } catch (error: any) {
+      logger.error("Failed to generate signed URL:", error);
+      throw new BadRequestError(
+        `Failed to generate upload URL: ${error.message || "Unknown error"}`
+      );
+    }
   })
 );
 

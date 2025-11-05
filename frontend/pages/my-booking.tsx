@@ -17,9 +17,9 @@ export default function BookingsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const { data: bookings = [], status } = useQuery({
+  const { data: bookings = [], isLoading, isSuccess } = useQuery({
     queryKey: ["my-bookings", search],
-    keepPreviousData: true,
+    placeholderData: (previousData) => previousData,
     queryFn: async () => {
       const { data } = await api.get("/booking/my-bookings");
       return data;
@@ -67,11 +67,11 @@ export default function BookingsPage() {
         </div>
       </div>
 
-      {filteredBookings.length === 0 && status === "success" && (
+      {filteredBookings.length === 0 && isSuccess && (
         <NoBookingsFound />
       )}
 
-      {status === "loading" && (
+      {isLoading && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((e) => {
@@ -176,7 +176,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import getFileUrl from "@/lib/getFileUrl";
 import { cn } from "@/lib/utils";

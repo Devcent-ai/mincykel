@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/button";
 import categories from "@/data/categories";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useQuery } from "react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/router";
 
 // Define types and schemas
@@ -732,26 +732,58 @@ interface ImageData {
 
 async function getSignedUrl(
   file: File
-): Promise<{ signedUrl: string; key: string }> {
+): Promise<{ signedUrl: string | null; key: string; useLocalStorage?: boolean }> {
   const response = await api.post("/sign", {
     fileName: file.name,
     fileType: file.type,
+    fileSize: file.size,
   });
 
   return response.data;
 }
 
-async function uploadToS3(file: File, signedUrl: string): Promise<void> {
-  const response = await fetch(signedUrl, {
-    method: "PUT",
-    body: file,
+async function uploadToLocalStorage(file: File, fileName: string): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await api.post("/upload", formData, {
     headers: {
-      "Content-Type": file.type,
+      "Content-Type": "multipart/form-data",
     },
   });
 
-  if (!response.ok) {
-    throw new Error("Upload failed");
+  return response.data.fileUrl;
+}
+
+async function uploadToS3(file: File, signedUrl: string): Promise<void> {
+  try {
+    // Validate signed URL before attempting upload
+    if (!signedUrl || typeof signedUrl !== "string") {
+      throw new Error("Invalid upload URL received from server");
+    }
+
+    const response = await fetch(signedUrl, {
+      method: "PUT",
+      body: file,
+      headers: {
+        "Content-Type": file.type,
+      },
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => "Unknown error");
+      throw new Error(`Upload failed: ${response.status} ${response.statusText} - ${errorText}`);
+    }
+  } catch (error: any) {
+    // Handle network errors, CORS errors, etc.
+    if (error instanceof TypeError && error.message === "Failed to fetch") {
+      throw new Error("Failed to connect to storage service. Please check your internet connection and try again.");
+    }
+    // Re-throw with more context if it's already a meaningful error
+    if (error.message && !error.message.includes("Failed to connect")) {
+      throw error;
+    }
+    throw new Error("Failed to upload file. Please try again or contact support if the problem persists.");
   }
 }
 
@@ -845,10 +877,38 @@ function PicturesStep({
       form.setValue("images", updatedImages);
 
       // Get signed URL
-      const { signedUrl, key } = await getSignedUrl(image.file);
+      let signedUrl: string | null = null;
+      let key: string;
+      let useLocalStorage = false;
+      try {
+        const result = await getSignedUrl(image.file);
+        signedUrl = result.signedUrl;
+        key = result.key;
+        useLocalStorage = result.useLocalStorage || false;
+      } catch (error: any) {
+        console.error("Failed to get signed URL:", error);
+        throw new Error(
+          error?.response?.data?.message ||
+            "Failed to get upload URL. Please check if the server is running."
+        );
+      }
 
-      // Upload to S3
-      await uploadToS3(image.file, signedUrl);
+      // Upload to storage (S3 or local)
+      try {
+        if (useLocalStorage || !signedUrl) {
+          // Use local storage fallback
+          const fileUrl = await uploadToLocalStorage(image.file, key.split('/').pop() || image.file.name);
+          key = fileUrl;
+        } else {
+          // Use S3 upload
+          await uploadToS3(image.file, signedUrl);
+        }
+      } catch (error: any) {
+        console.error("Failed to upload:", error);
+        throw new Error(
+          error.message || "Failed to upload image. Please check your connection and try again."
+        );
+      }
 
       // Update status and store S3 key
       const successImages = form.getValues("images");
@@ -860,7 +920,7 @@ function PicturesStep({
       form.setValue("images", successImages);
 
       toast.success(`${image.file.name} uploaded successfully`);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Upload failed:", error);
 
       // Update status to error
@@ -871,7 +931,8 @@ function PicturesStep({
       };
       form.setValue("images", errorImages);
 
-      toast.error(`Failed to upload ${imageData?.file.name || "image"}`);
+      const errorMessage = error?.message || "Failed to upload image";
+      toast.error(`${errorMessage}: ${imageData?.file.name || "image"}`);
     }
   };
 
@@ -1069,8 +1130,8 @@ function PricingStep({
   isSubmitting: boolean;
 }) {
   const calculateWeeklyPrice = () => {
-    const dailyRate = form.watch("dailyRate") || 0;
-    const weeklyDiscount = form.watch("weeklyDiscount") || 0;
+    const dailyRate = parseFloat(form.watch("dailyRate") || "0") || 0;
+    const weeklyDiscount = parseFloat(form.watch("weeklyDiscount") || "0") || 0;
     const discountedPrice = dailyRate * 7 * (1 - weeklyDiscount / 100);
     return discountedPrice.toFixed(2);
   };
@@ -1098,6 +1159,7 @@ function PricingStep({
                     min="0"
                     step="0.01"
                     {...field}
+                    value={field.value || ""}
                     onChange={(e) => field.onChange(e.target.value)}
                   />
                 </FormControl>
@@ -1119,9 +1181,11 @@ function PricingStep({
                       min="0"
                       max="100"
                       {...field}
-                      onChange={(e) =>
-                        field.onChange(parseFloat(e.target.value))
-                      }
+                      value={field.value || ""}
+                      onChange={(e) => {
+                        const value = e.target.value === "" ? "" : e.target.value;
+                        field.onChange(value);
+                      }}
                     />
                   </FormControl>
                   <FormMessage />
@@ -1141,6 +1205,11 @@ function PricingStep({
                       min="0"
                       max="100"
                       {...field}
+                      value={field.value || ""}
+                      onChange={(e) => {
+                        const value = e.target.value === "" ? "" : e.target.value;
+                        field.onChange(value);
+                      }}
                       error={fieldState.error?.message}
                     />
                   </FormControl>
@@ -1150,7 +1219,7 @@ function PricingStep({
             />
           </div>
 
-          {form.watch("weeklyDiscount") > 0 && (
+          {form.watch("weeklyDiscount") && parseFloat(form.watch("weeklyDiscount") || "0") > 0 && (
             <p className="text-sm text-gray-600">
               With a weekly discount of {form.watch("weeklyDiscount")}%
               you&apos;ll get ${calculateWeeklyPrice()} per week

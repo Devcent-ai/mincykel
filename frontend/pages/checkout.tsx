@@ -4,7 +4,7 @@ import React from "react";
 import { CreditCard } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { useMutation, useQuery } from "react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import getFileUrl from "@/lib/getFileUrl";
 import { differenceInCalendarDays, format } from "date-fns";
 import { Button } from "@/components/ui/button";
