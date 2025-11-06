@@ -33,6 +33,7 @@ const formSchema = yup.object().shape({
     .label("Email"),
   firstName: yup.string().required().label("First name"),
   lastName: yup.string().required().label("Last name"),
+  personalNumber: yup.string().optional().label("Personal Nummer"),
   password: yup.string().required("Password is required").label("Passcord"),
   confirmPassword: yup
     .string()
@@ -50,6 +51,7 @@ export default function Register() {
       confirmPassword: "",
       firstName: "",
       lastName: "",
+      personalNumber: "",
     },
   });
 
@@ -99,6 +101,7 @@ export default function Register() {
         password: values.password,
         firstName: values.firstName,
         lastName: values.lastName,
+        personalNumber: values.personalNumber,
         referralCode,
       });
       setCurrentUser(res);
@@ -216,6 +219,24 @@ export default function Register() {
                 error={form.formState?.errors["email"]?.message}
                 className="shadow-none bg-[#e7ede682] mt-2 focus-visible:ring-green-500"
                 placeholder="Enter your email"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="personalNumber">Personal Nummer</Label>
+            <div>
+              <Input
+                id="personalNumber"
+                value={form.watch("personalNumber")}
+                onChange={(e) =>
+                  form.setValue("personalNumber", e.target.value, {
+                    shouldValidate: true,
+                  })
+                }
+                error={form.formState?.errors["personalNumber"]?.message}
+                className="shadow-none bg-[#e7ede682] mt-2 focus-visible:ring-green-500"
+                placeholder="Enter your personal number (optional)"
               />
             </div>
           </div>

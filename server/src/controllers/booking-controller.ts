@@ -8,6 +8,7 @@ import { Request, Response } from "express";
 import { Bike, BikeStatus } from "../entities/Bike";
 import cron from "node-cron";
 import getPdf from "../lib/getInvoice";
+import getLeaseAgreementPdf from "../lib/getLeaseAgreement";
 import { BadRequestError } from "../errors/http.errors";
 
 // Initialize Stripe only if STRIPE_SECRET_KEY is provided
@@ -68,6 +69,10 @@ export class BookingController {
       days,
       pickupTime,
       returnTime,
+      intendedUse,
+      termsAgreed,
+      lesseeSignature,
+      inspectionChecklistBefore,
     } = request.body;
 
     const userId = request?.user?.id;
@@ -114,6 +119,11 @@ export class BookingController {
       days,
       pickupTime,
       returnTime,
+      intendedUse: intendedUse || null,
+      termsAgreed: termsAgreed || false,
+      termsAgreedAt: termsAgreed ? new Date() : null,
+      lesseeSignature: lesseeSignature || null,
+      inspectionChecklistBefore: inspectionChecklistBefore || null,
     });
 
     const booking = await this.repository.save(bookingData);
@@ -323,6 +333,28 @@ export class BookingController {
     // Pipe the PDF stream to the response
     pdf.pipe(res);
     pdf.on("end", () => console.log("PDF stream finished"));
+  });
+
+  downloadLeaseAgreement = asyncHandler(async (req: Request, res: Response) => {
+    const bookingId = parseInt(req.params.id);
+
+    const booking = await this.repository.findOne({
+      where: { id: bookingId },
+      relations: ["bike", "bike.address", "bike.owner", "user"],
+    });
+
+    if (!booking) {
+      throw new Error("Booking not found");
+    }
+
+    const pdf = await getLeaseAgreementPdf(booking);
+
+    res.set("Content-Type", "application/pdf");
+    res.set("Content-Disposition", `attachment; filename=lease-agreement-${bookingId}.pdf`);
+
+    // Pipe the PDF stream to the response
+    pdf.pipe(res);
+    pdf.on("end", () => console.log("Lease agreement PDF stream finished"));
   });
 
   getMyBookings = asyncHandler(async (request: Request, response: Response) => {

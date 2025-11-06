@@ -77,15 +77,17 @@ export default function BikeDetails({ bike: bikeData }: { bike: any }) {
         <div className="col-span-4">
           {bike?.images && bike.images.length > 0 ? (
             <>
-              <img
-                src={getFileUrl(bike?.images[activeImage]?.path || bike?.images[activeImage])}
-                alt={bike?.brand + " " + bike?.model}
-                className="w-full border rounded-lg mb-4 h-[480px] object-cover"
-                onError={(e) => {
-                  // Fallback if image fails to load
-                  (e.target as HTMLImageElement).src = "/bicycle.png";
-                }}
-              />
+              <div className="w-full border rounded-lg mb-4 bg-gray-50 flex items-center justify-center p-6 h-[400px]">
+                <img
+                  src={getFileUrl(bike?.images[activeImage]?.path || bike?.images[activeImage])}
+                  alt={bike?.brand + " " + bike?.model}
+                  className="w-full h-full object-contain"
+                  onError={(e) => {
+                    // Fallback if image fails to load
+                    (e.target as HTMLImageElement).src = "/bicycle.png";
+                  }}
+                />
+              </div>
               <div className="grid grid-cols-5 mb-5 gap-4">
                 {bike.images.map((image: any, index: number) => (
                   <a
@@ -93,15 +95,17 @@ export default function BikeDetails({ bike: bikeData }: { bike: any }) {
                     onClick={() => setActiveImage(index)}
                     key={index}
                   >
-                    <img
-                      src={getFileUrl(image?.path || image)}
-                      alt={bike?.brand + " " + bike?.model}
-                      className="w-full border rounded-lg object-cover h-[100px]"
-                      onError={(e) => {
-                        // Fallback if image fails to load
-                        (e.target as HTMLImageElement).src = "/bicycle.png";
-                      }}
-                    />
+                    <div className={`w-full border rounded-lg h-[100px] bg-gray-50 flex items-center justify-center p-2 ${activeImage === index ? 'ring-2 ring-primary' : ''}`}>
+                      <img
+                        src={getFileUrl(image?.path || image)}
+                        alt={bike?.brand + " " + bike?.model}
+                        className="max-w-full max-h-full object-contain"
+                        onError={(e) => {
+                          // Fallback if image fails to load
+                          (e.target as HTMLImageElement).src = "/bicycle.png";
+                        }}
+                      />
+                    </div>
                   </a>
                 ))}
               </div>

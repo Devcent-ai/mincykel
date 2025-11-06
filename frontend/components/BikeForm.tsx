@@ -36,6 +36,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/router";
+import { calculateSuggestedPricing } from "@/lib/pricingCalculator";
 
 // Define types and schemas
 type FormStep = "category" | "details" | "pictures" | "location" | "pricing";
@@ -53,6 +54,14 @@ const formSchema = z.object({
   subCategory: z.string().min(1, "Subcategory is required"),
   brand: z.string().min(1, "Brand is required"),
   model: z.string().min(1, "Model is required"),
+  colour: z.string().optional(),
+  serialNumber: z.string().optional(),
+  purchaseValue: z.string().optional(),
+  purchaseReceiptNumber: z.string().optional(),
+  purchaseReceipt: z.string().optional(),
+  condition: z.enum(["excellent", "good", "needs_service"]).optional(),
+  purchaseDate: z.string().optional(),
+  parkingType: z.enum(["parking_lot", "private_parking"]).optional(),
   accessories: z.array(z.string()),
   description: z
     .string()
@@ -60,6 +69,7 @@ const formSchema = z.object({
     .max(1500),
   addressId: z.number().min(1, "Address is required"),
   images: z.array(z.any()).min(2, "At least two images are required"),
+  receiptImage: z.any().optional(),
   dailyRate: z.string().min(1, "Daily price must be at least $1"),
   dailyDiscount: z.string().min(0).max(100),
   weeklyDiscount: z.string().min(0).max(100),
@@ -76,16 +86,25 @@ const categorySchema = formSchema.pick({
 const detailsSchema = formSchema.pick({
   brand: true,
   model: true,
+  colour: true,
+  serialNumber: true,
+  purchaseValue: true,
+  purchaseReceiptNumber: true,
+  purchaseReceipt: true,
+  condition: true,
+  purchaseDate: true,
   description: true,
   size: true,
 });
 
 const locationSchema = formSchema.pick({
   addressId: true,
+  parkingType: true,
 });
 
 const picturesSchema = formSchema.pick({
   images: true,
+  purchaseReceipt: true,
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -111,6 +130,14 @@ export default function BikeForm({ bike }: { bike?: any }) {
           accessories: bike?.accessories || [],
           brand: bike?.brand,
           model: bike?.model,
+          colour: bike?.colour || "",
+          serialNumber: bike?.serialNumber || "",
+          purchaseValue: bike?.purchaseValue?.toString() || "",
+          purchaseReceiptNumber: bike?.purchaseReceiptNumber || "",
+          purchaseReceipt: bike?.purchaseReceipt || "",
+          condition: bike?.condition || "good",
+          purchaseDate: bike?.purchaseDate ? new Date(bike.purchaseDate).toISOString().split('T')[0] : "",
+          parkingType: bike?.parkingType || "",
           description: bike?.description,
           addressId: bike?.address?.id,
           images: bike?.images,
@@ -126,9 +153,18 @@ export default function BikeForm({ bike }: { bike?: any }) {
           accessories: [],
           brand: "",
           model: "",
+          colour: "",
+          serialNumber: "",
+          purchaseValue: "",
+          purchaseReceiptNumber: "",
+          purchaseReceipt: "",
+          condition: "good",
+          purchaseDate: "",
+          parkingType: "",
           description: "",
           addressId: undefined,
           images: [],
+          receiptImage: undefined,
           dailyRate: "0",
           dailyDiscount: "0",
           weeklyDiscount: "0",
@@ -160,6 +196,23 @@ export default function BikeForm({ bike }: { bike?: any }) {
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
     setIsSubmitting(true);
     try {
+      // Upload receipt if provided
+      let receiptUrl = data.purchaseReceipt;
+      if (data.receiptImage && data.receiptImage.file) {
+        try {
+          const result = await getSignedUrl(data.receiptImage.file);
+          if (result.useLocalStorage || !result.signedUrl) {
+            receiptUrl = await uploadToLocalStorage(data.receiptImage.file, result.key.split('/').pop() || data.receiptImage.file.name);
+          } else {
+            await uploadToS3(data.receiptImage.file, result.signedUrl);
+            receiptUrl = result.key;
+          }
+        } catch (error) {
+          console.error("Failed to upload receipt:", error);
+          toast.error("Failed to upload receipt. Please try again.");
+        }
+      }
+
       // Upload images first
       const uploadedImages = data?.images?.map((image) => {
         return {
@@ -171,6 +224,11 @@ export default function BikeForm({ bike }: { bike?: any }) {
       const formData = {
         ...data,
         images: uploadedImages,
+        purchaseReceipt: receiptUrl,
+        purchaseValue: data.purchaseValue ? parseFloat(data.purchaseValue) : null,
+        condition: data.condition || null,
+        purchaseDate: data.purchaseDate || null,
+        parkingType: data.parkingType || null,
       };
 
       let bikeData;
@@ -540,6 +598,133 @@ function DetailsStep({
 
           <FormField
             control={form.control}
+            name="colour"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Colour</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="Colour"
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(e.target.value)}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="serialNumber"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Serial Number/Frame Number</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="Serial Number"
+                    value={field.value || ""}
+                    onChange={(e) => field.onChange(e.target.value)}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <div className="grid gap-4 grid-cols-2">
+            <FormField
+              control={form.control}
+              name="purchaseValue"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Value ($)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Purchase value"
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(e.target.value)}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="purchaseReceiptNumber"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Purchase Receipt Number</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="Receipt number"
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(e.target.value)}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <div className="grid gap-4 grid-cols-2">
+            <FormField
+              control={form.control}
+              name="condition"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Bike Condition</FormLabel>
+                  <FormControl>
+                    <Select
+                      onValueChange={field.onChange}
+                      defaultValue={field.value || "good"}
+                    >
+                      <SelectTrigger className="mt-1.5">
+                        <SelectValue placeholder="Select condition" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="excellent">Excellent (+10%)</SelectItem>
+                        <SelectItem value="good">Good (+0%)</SelectItem>
+                        <SelectItem value="needs_service">Needs Service (-10%)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="purchaseDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Purchase Date</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="date"
+                      value={field.value || ""}
+                      onChange={(e) => field.onChange(e.target.value)}
+                      max={new Date().toISOString().split('T')[0]}
+                    />
+                  </FormControl>
+                  <FormDescription className="text-xs">
+                    Used to calculate bike age for pricing
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <FormField
+            control={form.control}
             name="description"
             render={({ field }) => (
               <FormItem>
@@ -706,6 +891,36 @@ function LocationStep({
         />
       )}
 
+      <div className="mt-6">
+        <FormField
+          control={form.control}
+          name="parkingType"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Parking Type</FormLabel>
+              <FormControl>
+                <Select
+                  onValueChange={field.onChange}
+                  defaultValue={field.value || ""}
+                >
+                  <SelectTrigger className="mt-1.5">
+                    <SelectValue placeholder="Select parking type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="parking_lot">Parking Lot</SelectItem>
+                    <SelectItem value="private_parking">Private Parking / In-Person Meetup</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormControl>
+              <FormDescription className="text-xs">
+                Choose how the bike will be available for pickup
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </div>
+
       <div className="flex justify-between">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
@@ -797,8 +1012,10 @@ function PicturesStep({
   onBack: () => void;
 }) {
   const [isDragging, setIsDragging] = useState(false);
+  const [receiptUploadStatus, setReceiptUploadStatus] = useState<"pending" | "uploading" | "success" | "error">("pending");
 
   const images: any[] = form.watch("images") || [];
+  const receiptImage = form.watch("receiptImage");
 
   const handleFileSelect = async (
     event: React.ChangeEvent<HTMLInputElement>
@@ -1106,6 +1323,117 @@ function PicturesStep({
             ))}
           </div>
         )}
+
+        {/* Receipt Upload Section */}
+        <div className="mt-8 pt-6 border-t">
+          <h3 className="text-[17px] font-bold mb-4">Upload Purchase Receipt</h3>
+          <p className="text-gray-600 text-sm mb-4">
+            Upload a photo of your purchase receipt (optional). Supported formats: JPG, PNG, PDF. Max file size: 5MB.
+          </p>
+          
+          <div className="border-2 border-dashed bg-slate-50 rounded-lg p-6 text-center">
+            <input
+              type="file"
+              id="receipt-upload"
+              className="hidden"
+              accept=".jpg,.jpeg,.png,.pdf"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  if (file.size > 5 * 1024 * 1024) {
+                    toast.error("File size must be less than 5MB");
+                    return;
+                  }
+                  
+                  setReceiptUploadStatus("uploading");
+                  form.setValue("receiptImage", {
+                    file,
+                    previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
+                    uploadStatus: "pending",
+                  });
+
+                  try {
+                    const result = await getSignedUrl(file);
+                    let receiptUrl: string;
+                    if (result.useLocalStorage || !result.signedUrl) {
+                      receiptUrl = await uploadToLocalStorage(file, result.key.split('/').pop() || file.name);
+                    } else {
+                      await uploadToS3(file, result.signedUrl);
+                      receiptUrl = result.key;
+                    }
+                    
+                    form.setValue("purchaseReceipt", receiptUrl);
+                    setReceiptUploadStatus("success");
+                    toast.success("Receipt uploaded successfully");
+                  } catch (error: any) {
+                    console.error("Failed to upload receipt:", error);
+                    setReceiptUploadStatus("error");
+                    toast.error("Failed to upload receipt. Please try again.");
+                  }
+                }
+              }}
+            />
+            <label htmlFor="receipt-upload" className="cursor-pointer">
+              {receiptImage?.previewUrl ? (
+                <div className="mt-4">
+                  {receiptImage.file.type.startsWith("image/") ? (
+                    <img
+                      src={receiptImage.previewUrl}
+                      alt="Receipt preview"
+                      className="max-w-xs mx-auto border rounded"
+                    />
+                  ) : (
+                    <div className="p-4 bg-gray-100 rounded">
+                      <p className="text-sm">{receiptImage.file.name}</p>
+                    </div>
+                  )}
+                  {receiptUploadStatus === "uploading" && (
+                    <div className="mt-2 flex items-center justify-center">
+                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      <span className="text-sm">Uploading...</span>
+                    </div>
+                  )}
+                  {receiptUploadStatus === "success" && (
+                    <div className="mt-2 flex items-center justify-center text-green-600">
+                      <Check className="w-4 h-4 mr-2" />
+                      <span className="text-sm">Uploaded</span>
+                    </div>
+                  )}
+                  {receiptUploadStatus === "error" && (
+                    <div className="mt-2 flex items-center justify-center text-red-600">
+                      <X className="w-4 h-4 mr-2" />
+                      <span className="text-sm">Upload failed</span>
+                    </div>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      form.setValue("receiptImage", undefined);
+                      form.setValue("purchaseReceipt", "");
+                      setReceiptUploadStatus("pending");
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Remove Receipt
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <Button variant="secondary" className="mb-2 bg-white" type="button">
+                    Select Receipt
+                  </Button>
+                  <p className="text-sm mt-3 capitalize text-gray-600">
+                    or drag and drop your receipt here
+                  </p>
+                </>
+              )}
+            </label>
+          </div>
+        </div>
       </div>
 
       <div className="flex mt-4 justify-between">
@@ -1129,11 +1457,48 @@ function PricingStep({
   onBack: () => void;
   isSubmitting: boolean;
 }) {
+  const subCategory = form.watch("subCategory");
+  const condition = form.watch("condition") || "good";
+  const purchaseDate = form.watch("purchaseDate");
+  const bikeAccessories = form.watch("accessories") || [];
+  const addressId = form.watch("addressId");
+  const hasAccessories = bikeAccessories && bikeAccessories.length > 0;
+
+  // Get address city for pricing calculation
+  const { data: addresses } = useQuery({
+    queryKey: ["address"],
+    queryFn: () => api.get("/address").then((res) => res.data),
+    enabled: !!addressId,
+  });
+
+  const selectedAddress = addresses?.find((addr: any) => addr.id === addressId);
+  const city = selectedAddress?.city || "";
+
+  // Calculate suggested pricing
+  const suggestedPricing = React.useMemo(() => {
+    if (!subCategory || !city) return null;
+    
+    return calculateSuggestedPricing({
+      bikeType: subCategory,
+      city,
+      condition: condition as "excellent" | "good" | "needs_service",
+      purchaseDate,
+      hasAccessories,
+    });
+  }, [subCategory, city, condition, purchaseDate, hasAccessories]);
+
   const calculateWeeklyPrice = () => {
     const dailyRate = parseFloat(form.watch("dailyRate") || "0") || 0;
     const weeklyDiscount = parseFloat(form.watch("weeklyDiscount") || "0") || 0;
     const discountedPrice = dailyRate * 7 * (1 - weeklyDiscount / 100);
     return discountedPrice.toFixed(2);
+  };
+
+  const handleUseSuggestedPrice = () => {
+    if (suggestedPricing) {
+      form.setValue("dailyRate", suggestedPricing.suggestedDailyPrice.toString());
+      toast.success(`Suggested price (${suggestedPricing.suggestedDailyPrice} SEK) applied!`);
+    }
   };
 
   return (
@@ -1147,12 +1512,75 @@ function PricingStep({
         </p>
 
         <div className="space-y-6">
+          {/* Suggested Pricing Card */}
+          {suggestedPricing && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-blue-900">Suggested Pricing</h3>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleUseSuggestedPrice}
+                  className="text-blue-700 border-blue-300 hover:bg-blue-100"
+                >
+                  Use Suggested Price
+                </Button>
+              </div>
+              
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Base Price ({subCategory}):</span>
+                  <span className="font-medium">{suggestedPricing.basePrice} SEK</span>
+                </div>
+                
+                {suggestedPricing.conditionAdjustment !== 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Condition ({condition === "excellent" ? "+10%" : condition === "needs_service" ? "-10%" : "+0%"}):</span>
+                    <span>{suggestedPricing.breakdown.afterCondition.toFixed(0)} SEK</span>
+                  </div>
+                )}
+                
+                {suggestedPricing.seasonAdjustment !== 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Season ({suggestedPricing.seasonAdjustment > 0 ? "High +15%" : "Low -15%"}):</span>
+                    <span>{suggestedPricing.breakdown.afterSeason.toFixed(0)} SEK</span>
+                  </div>
+                )}
+                
+                {suggestedPricing.ageAdjustment !== 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Age ({suggestedPricing.ageAdjustment}%):</span>
+                    <span>{suggestedPricing.breakdown.afterAge.toFixed(0)} SEK</span>
+                  </div>
+                )}
+                
+                {suggestedPricing.accessoriesAdjustment !== 0 && (
+                  <div className="flex justify-between text-gray-600">
+                    <span>Accessories (+10%):</span>
+                    <span>{suggestedPricing.breakdown.afterAccessories.toFixed(0)} SEK</span>
+                  </div>
+                )}
+                
+                <div className="pt-2 border-t border-blue-200 flex justify-between font-semibold text-blue-900">
+                  <span>Suggested Daily Price:</span>
+                  <span>{suggestedPricing.suggestedDailyPrice} SEK</span>
+                </div>
+                
+                <div className="flex justify-between text-blue-700">
+                  <span>Suggested Hourly Price:</span>
+                  <span>{suggestedPricing.suggestedHourlyPrice} SEK/hour</span>
+                </div>
+              </div>
+            </div>
+          )}
+
           <FormField
             control={form.control}
             name="dailyRate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Daily Price ($) *</FormLabel>
+                <FormLabel>Daily Price (SEK) *</FormLabel>
                 <FormControl>
                   <Input
                     type="number"
@@ -1163,6 +1591,13 @@ function PricingStep({
                     onChange={(e) => field.onChange(e.target.value)}
                   />
                 </FormControl>
+                <FormDescription>
+                  {field.value && parseFloat(field.value) > 0 && (
+                    <span className="text-sm text-gray-600">
+                      Hourly Price: {(parseFloat(field.value) / 6).toFixed(2)} SEK/hour
+                    </span>
+                  )}
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}

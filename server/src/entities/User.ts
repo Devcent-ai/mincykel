@@ -58,6 +58,12 @@ export class User extends BaseEntity {
   @Column({ unique: false, nullable: true })
   phone: string;
 
+  @Column({ unique: false, nullable: true })
+  personalNumber: string;
+
+  @Column({ unique: false, nullable: true })
+  governmentId: string; // Driver's license, passport number, etc.
+
   @Column({ unique: true })
   email: string;
 
@@ -91,6 +97,19 @@ export class User extends BaseEntity {
     eager: false,
   })
   addresses: UserAddress[];
+
+  // Emergency contact information
+  @Column({ nullable: true })
+  emergencyContactName: string;
+
+  @Column({ nullable: true })
+  emergencyContactPhone: string;
+
+  @Column({ nullable: true })
+  emergencyContactEmail: string;
+
+  @Column({ nullable: true })
+  emergencyContactRelation: string; // Relationship to user (e.g., "Spouse", "Friend", etc.)
 
   @CreateDateColumn()
   createdAt: Date;

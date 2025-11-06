@@ -127,6 +127,7 @@ export default function Navigation() {
 function NavLinks() {
   const links = [
     { href: "/", label: "Home" },
+    { href: "/about", label: "About" },
     // { href: "/search", label: "Find a bike" },
     { href: "/how-it-works", label: "How it works" },
   ];

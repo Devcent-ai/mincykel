@@ -84,6 +84,30 @@ export class Booking {
   @Column("timestamp", { nullable: true })
   expiresAt: Date;
 
+  // Lessee additional information
+  @Column({ type: "text", nullable: true })
+  intendedUse: string; // Description of how, where and what the bike will be used for
+
+  // Agreement and signature
+  @Column({ type: "boolean", default: false })
+  termsAgreed: boolean; // User agreed to terms and conditions
+
+  @Column({ type: "timestamp", nullable: true })
+  termsAgreedAt: Date; // When user agreed to terms
+
+  @Column({ type: "text", nullable: true })
+  lesseeSignature: string; // Base64 encoded signature or signature data
+
+  @Column({ type: "text", nullable: true })
+  lessorSignature: string; // Base64 encoded signature or signature data
+
+  // Inspection checklist (stored as JSON)
+  @Column({ type: "jsonb", nullable: true })
+  inspectionChecklistBefore: any; // Inspection checklist before rental
+
+  @Column({ type: "jsonb", nullable: true })
+  inspectionChecklistAfter: any; // Inspection checklist after return
+
   @CreateDateColumn()
   createdAt: Date;
 

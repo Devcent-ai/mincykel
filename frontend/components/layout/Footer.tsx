@@ -1,12 +1,13 @@
 import React from "react";
 import { Globe } from "lucide-react";
+import Link from "next/link";
 import Logo from "../Logo";
 
 const footerSections = [
   {
     title: "ListNRide",
     links: [
-      { label: "About", href: "#" },
+      { label: "About", href: "/about" },
       { label: "Help Center - FAQ", href: "#" },
       { label: "Blog", href: "#" },
       { label: "Jobs", href: "#" },
@@ -97,12 +98,12 @@ const FooterSection: React.FC<FooterSectionProps> = ({ title, links }) => (
     <ul className="space-y-2">
       {links.map(({ label, href }) => (
         <li key={label}>
-          <a
+          <Link
             href={href}
             className="text-white hover:text-green-300 transition-colors"
           >
             {label}
-          </a>
+          </Link>
         </li>
       ))}
     </ul>

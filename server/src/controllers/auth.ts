@@ -19,6 +19,12 @@ const formatUser = (user: any) => {
     email: user.email,
     firstName: user.firstName,
     lastName: user.lastName,
+    personalNumber: user.personalNumber,
+    governmentId: user.governmentId,
+    emergencyContactName: user.emergencyContactName,
+    emergencyContactPhone: user.emergencyContactPhone,
+    emergencyContactEmail: user.emergencyContactEmail,
+    emergencyContactRelation: user.emergencyContactRelation,
     provider: user.provider,
     isNew: user?.isNew,
     profileUrl: user?.profileUrl,
@@ -355,7 +361,7 @@ export const resetPassword = asyncHandler(
 export const register = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
     // Validate request body
-    const { email, password, firstName, lastName } = req.body;
+    const { email, password, firstName, lastName, personalNumber } = req.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({
@@ -384,6 +390,7 @@ export const register = asyncHandler(
     user.firstName = firstName;
     user.lastName = lastName;
     user.name = `${firstName} ${lastName}`; // Create a full name from first and last name
+    user.personalNumber = personalNumber || null;
     user.provider = "email";
     user.referralCode = await generateUniqueReferralCode();
     user.points = 0;
@@ -458,6 +465,13 @@ export const updateProfile = asyncHandler(
       foundUser.name = `${data.firstName} ${data.lastName}`;
 
     if (data.bio) foundUser.bio = data.bio;
+
+    if (data.personalNumber !== undefined) foundUser.personalNumber = data.personalNumber;
+    if (data.governmentId !== undefined) foundUser.governmentId = data.governmentId;
+    if (data.emergencyContactName !== undefined) foundUser.emergencyContactName = data.emergencyContactName;
+    if (data.emergencyContactPhone !== undefined) foundUser.emergencyContactPhone = data.emergencyContactPhone;
+    if (data.emergencyContactEmail !== undefined) foundUser.emergencyContactEmail = data.emergencyContactEmail;
+    if (data.emergencyContactRelation !== undefined) foundUser.emergencyContactRelation = data.emergencyContactRelation;
 
     if (data.profileUrl) {
       foundUser.profileUrl = data.profileUrl;

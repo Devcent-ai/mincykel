@@ -19,6 +19,12 @@ export enum BikeStatus {
   UNAVAILABLE = "unavailable",
 }
 
+export enum BikeCondition {
+  EXCELLENT = "excellent",
+  GOOD = "good",
+  NEEDS_SERVICE = "needs_service",
+}
+
 @Entity()
 export class Bike {
   @PrimaryGeneratedColumn()
@@ -29,6 +35,21 @@ export class Bike {
 
   @Column({ type: "varchar", length: 100 })
   model: string;
+
+  @Column({ type: "varchar", length: 50, nullable: true })
+  colour: string;
+
+  @Column({ type: "varchar", length: 100, nullable: true })
+  serialNumber: string;
+
+  @Column({ type: "decimal", precision: 10, scale: 2, nullable: true })
+  purchaseValue: number;
+
+  @Column({ type: "varchar", length: 100, nullable: true })
+  purchaseReceiptNumber: string;
+
+  @Column({ type: "varchar", length: 500, nullable: true })
+  purchaseReceipt: string; // URL or path to receipt file
 
   @Column({ type: "text", nullable: true })
   description: string;
@@ -85,6 +106,22 @@ export class Bike {
   // requireDeposit
   @Column({ type: "boolean", default: false })
   requireDeposit: boolean;
+
+  // Parking type: "parking_lot" or "private_parking"
+  @Column({ type: "varchar", length: 50, nullable: true })
+  parkingType: string;
+
+  // Bike condition
+  @Column({ type: "enum", enum: BikeCondition, nullable: true })
+  condition: BikeCondition;
+
+  // Purchase date to calculate age
+  @Column({ type: "date", nullable: true })
+  purchaseDate: Date;
+
+  // Hourly rate (calculated from daily rate)
+  @Column({ type: "decimal", precision: 10, scale: 2, nullable: true })
+  hourlyRate: number;
 
   @CreateDateColumn()
   createdAt: Date;

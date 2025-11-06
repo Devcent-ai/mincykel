@@ -8,7 +8,7 @@ import { BadRequestError, NotFoundError } from "../errors/http.errors";
 import { Bike } from "../entities/Bike";
 import { UserAddress } from "../entities/UserAddress";
 import { User } from "../entities/User";
-import { BikeStatus } from "../entities/Bike";
+import { BikeStatus, BikeCondition } from "../entities/Bike";
 import { Review } from "../entities/Review";
 import { Booking, BookingStatus } from "../entities/Booking";
 
@@ -87,6 +87,14 @@ export class BikeController {
       directBooking,
       subCategory,
       accessories,
+      colour,
+      serialNumber,
+      purchaseValue,
+      purchaseReceiptNumber,
+      purchaseReceipt,
+      condition,
+      purchaseDate,
+      parkingType,
     } = req.body;
 
     const address = await this.addressRepository.findOneBy({ id: addressId });
@@ -111,6 +119,17 @@ export class BikeController {
     bike.directBooking = directBooking || false;
     bike.subCategory = subCategory || null;
     bike.accessories = accessories || null;
+    bike.colour = colour || null;
+    bike.serialNumber = serialNumber || null;
+    bike.purchaseValue = purchaseValue || null;
+    bike.purchaseReceiptNumber = purchaseReceiptNumber || null;
+    bike.purchaseReceipt = purchaseReceipt || null;
+    bike.condition = condition || null;
+    bike.purchaseDate = purchaseDate ? new Date(purchaseDate) : null;
+    bike.parkingType = parkingType || null;
+    
+    // Calculate hourly rate (Daily Rate ÷ 6)
+    bike.hourlyRate = dailyRate ? parseFloat((dailyRate / 6).toFixed(2)) : null;
 
     await this.repository.save(bike);
 
@@ -200,6 +219,20 @@ export class BikeController {
       bike.directBooking = updates.directBooking;
     if (updates.subCategory) bike.subCategory = updates.subCategory;
     if (updates.accessories) bike.accessories = updates.accessories;
+    if (updates.colour !== undefined) bike.colour = updates.colour;
+    if (updates.serialNumber !== undefined) bike.serialNumber = updates.serialNumber;
+    if (updates.purchaseValue !== undefined) bike.purchaseValue = updates.purchaseValue;
+    if (updates.purchaseReceiptNumber !== undefined) bike.purchaseReceiptNumber = updates.purchaseReceiptNumber;
+    if (updates.purchaseReceipt !== undefined) bike.purchaseReceipt = updates.purchaseReceipt;
+    if (updates.condition !== undefined) bike.condition = updates.condition;
+    if (updates.purchaseDate !== undefined) bike.purchaseDate = updates.purchaseDate ? new Date(updates.purchaseDate) : null;
+    if (updates.parkingType !== undefined) bike.parkingType = updates.parkingType;
+    
+    // Recalculate hourly rate if dailyRate changes
+    if (updates.dailyRate !== undefined) {
+      bike.dailyRate = updates.dailyRate;
+      bike.hourlyRate = updates.dailyRate ? parseFloat((updates.dailyRate / 6).toFixed(2)) : null;
+    }
 
     // Update relationships if needed
     if (updates.addressId) {
@@ -261,6 +294,10 @@ export class BikeController {
       longitude,
       category,
       brand,
+      isElectric, // Filter for electric bikes
+      parkingType, // Filter for parking_lot or private_parking
+      instantBooking, // Filter for directBooking = true
+      sortByDistance, // Sort by nearest location
     } = searchParams;
 
     const radius = 10;
@@ -272,35 +309,79 @@ export class BikeController {
     // join address
     query.leftJoinAndSelect("bikes.address", "address");
 
-    query = query.andWhere(
-      `(6371000 * acos(cos(radians(:lat)) * cos(radians(address.latitude)) * cos(radians(address.longitude) - radians(:lng)) + sin(radians(:lat)) * sin(radians(address.latitude)))) <= :radius`,
-      { lat: latitude, lng: longitude, radius: radiusInMeters }
-    );
+    // Only apply location filter if latitude and longitude are provided
+    if (latitude && longitude) {
+      query = query.andWhere(
+        `(6371000 * acos(cos(radians(:lat)) * cos(radians(address.latitude)) * cos(radians(address.longitude) - radians(:lng)) + sin(radians(:lat)) * sin(radians(address.latitude)))) <= :radius`,
+        { lat: latitude, lng: longitude, radius: radiusInMeters }
+      );
+    }
 
+    // Filter by category
     if (category) {
       query = query.andWhere("bikes.category = :category", { category });
     }
 
+    // Filter by brand
     if (brand) {
       query = query.andWhere("bikes.brand = :brand", { brand });
     }
 
-    query = query.orderBy("bikes." + sortBy, sortOrder);
+    // Filter by electric bikes (E-Bike category or subCategory containing "E-")
+    if (isElectric === "true" || isElectric === true) {
+      query = query.andWhere(
+        "(bikes.category = :ebikeCategory OR bikes.subCategory LIKE :ebikePattern)",
+        { ebikeCategory: "E-Bike", ebikePattern: "E-%" }
+      );
+    } else if (isElectric === "false" || isElectric === false) {
+      query = query.andWhere(
+        "(bikes.category != :ebikeCategory AND (bikes.subCategory IS NULL OR bikes.subCategory NOT LIKE :ebikePattern))",
+        { ebikeCategory: "E-Bike", ebikePattern: "E-%" }
+      );
+    }
+
+    // Filter by parking type
+    if (parkingType) {
+      query = query.andWhere("bikes.parkingType = :parkingType", { parkingType });
+    }
+
+    // Filter by instant booking (directBooking)
+    if (instantBooking === "true" || instantBooking === true) {
+      query = query.andWhere("bikes.directBooking = :directBooking", { directBooking: true });
+    }
+
+    // Only apply status filter if not already filtered
+    query = query.andWhere("bikes.status = :status", { status: BikeStatus.AVAILABLE });
+
+    // Apply sorting
+    if (sortByDistance === "true" || sortByDistance === true) {
+      // Sort by distance will be handled after fetching results
+      query = query.orderBy("bikes.createdAt", "DESC");
+    } else {
+      query = query.orderBy("bikes." + sortBy, sortOrder);
+    }
 
     const bikes = await query.getMany();
 
-    // Calculate distances and sort by distance
-    const bikesWithDistance: any[] = bikes
-      .map((bike) => ({
-        ...bike,
-        distance: this.calculateDistance(
-          latitude,
-          longitude,
-          bike?.address?.latitude,
-          bike?.address?.longitude
-        ),
-      }))
-      .sort((a, b) => (a.distance || 0) - (b.distance || 0));
+    // Calculate distances and sort by distance if requested
+    let bikesWithDistance: any[] = bikes;
+    if (latitude && longitude) {
+      bikesWithDistance = bikes
+        .map((bike) => ({
+          ...bike,
+          distance: this.calculateDistance(
+            latitude,
+            longitude,
+            bike?.address?.latitude,
+            bike?.address?.longitude
+          ),
+        }));
+
+      // Sort by distance if requested
+      if (sortByDistance === "true" || sortByDistance === true) {
+        bikesWithDistance.sort((a, b) => (a.distance || 0) - (b.distance || 0));
+      }
+    }
 
     return res.json({
       status: "success",
@@ -310,6 +391,10 @@ export class BikeController {
         filtersApplied: {
           sortBy,
           sortOrder,
+          isElectric,
+          parkingType,
+          instantBooking,
+          sortByDistance,
         },
       },
     });

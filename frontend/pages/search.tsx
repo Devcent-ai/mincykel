@@ -1,4 +1,4 @@
-import { CalendarIcon, MapPin, RefreshCcw, Star } from "lucide-react";
+import { CalendarIcon, MapPin, RefreshCcw, Star, X } from "lucide-react";
 import { Users, Filter, Search as SearchIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -57,6 +57,10 @@ export default function Search() {
   const [brand, setBrand] = useState<string>("");
   const [sort, setSort] = useState<string>("");
   const [numberOfBikes, setNumberOfBikes] = useState<string>("1");
+  const [isElectric, setIsElectric] = useState<string>("");
+  const [parkingType, setParkingType] = useState<string>("");
+  const [instantBooking, setInstantBooking] = useState<string>("");
+  const [sortByDistance, setSortByDistance] = useState<string>("");
 
   useEffect(() => {
     if (from && to) {
@@ -85,6 +89,22 @@ export default function Search() {
     setSort(searchParams.get("sort"));
   }, [searchParams.get("sort")]);
 
+  useEffect(() => {
+    setIsElectric(searchParams.get("isElectric") || "");
+  }, [searchParams.get("isElectric")]);
+
+  useEffect(() => {
+    setParkingType(searchParams.get("parkingType") || "");
+  }, [searchParams.get("parkingType")]);
+
+  useEffect(() => {
+    setInstantBooking(searchParams.get("instantBooking") || "");
+  }, [searchParams.get("instantBooking")]);
+
+  useEffect(() => {
+    setSortByDistance(searchParams.get("sortByDistance") || "");
+  }, [searchParams.get("sortByDistance")]);
+
   const {
     data: bikes = [],
     isFetching,
@@ -100,6 +120,10 @@ export default function Search() {
       sort,
       latitude,
       longitude,
+      isElectric,
+      parkingType,
+      instantBooking,
+      sortByDistance,
     ],
     placeholderData: (previousData) => previousData,
     queryFn: async () => {
@@ -112,6 +136,10 @@ export default function Search() {
         brand,
         sortBy: "createdAt",
         sortOrder: "DESC",
+        isElectric: isElectric || undefined,
+        parkingType: parkingType || undefined,
+        instantBooking: instantBooking || undefined,
+        sortByDistance: sortByDistance || undefined,
       };
 
       if (sort) {
@@ -120,6 +148,8 @@ export default function Search() {
             ? "createdAt"
             : sort === "price-low"
             ? "dailyRate"
+            : sort === "nearest"
+            ? "distance"
             : "dailyRate";
         obj.sortOrder =
           sort === "newest"
@@ -128,7 +158,14 @@ export default function Search() {
             ? "ASC"
             : sort === "price-low"
             ? "ASC"
+            : sort === "nearest"
+            ? "ASC"
             : "DESC";
+        
+        // Handle nearest sort separately
+        if (sort === "nearest") {
+          obj.sortByDistance = "true";
+        }
       }
 
       const response = await api.get("/bikes/search", {
@@ -368,9 +405,135 @@ export default function Search() {
                   <DropdownMenuRadioItem value="oldest">
                     Oldest
                   </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="nearest">
+                    Nearest
+                  </DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {/* Electric/Regular Filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="rounded-full pl-4 pr-4 flex items-center gap-2 h-9 bg-white"
+                >
+                  <span>Type</span>
+                  {isElectric ? (
+                    <span className="bg-slate-100 capitalize text-slate-800 px-2 py-0.5 rounded-md text-xs">
+                      {isElectric === "true" ? "Electric" : "Regular"}
+                    </span>
+                  ) : null}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-48" align="start">
+                <DropdownMenuRadioGroup
+                  value={isElectric}
+                  onValueChange={(value) => {
+                    router.push(
+                      {
+                        pathname: "/search",
+                        query: {
+                          ...router.query,
+                          isElectric: value === "" ? undefined : value,
+                        },
+                      },
+                      undefined,
+                      { shallow: true }
+                    );
+                  }}
+                >
+                  <DropdownMenuRadioItem value="">All Types</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="true">Electric</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="false">Regular</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Parking Type Filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="rounded-full pl-4 pr-4 flex items-center gap-2 h-9 bg-white"
+                >
+                  <span>Parking</span>
+                  {parkingType ? (
+                    <span className="bg-slate-100 capitalize text-slate-800 px-2 py-0.5 rounded-md text-xs">
+                      {parkingType === "parking_lot" ? "Parking Lot" : "Private"}
+                    </span>
+                  ) : null}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-48" align="start">
+                <DropdownMenuRadioGroup
+                  value={parkingType}
+                  onValueChange={(value) => {
+                    router.push(
+                      {
+                        pathname: "/search",
+                        query: {
+                          ...router.query,
+                          parkingType: value === "" ? undefined : value,
+                        },
+                      },
+                      undefined,
+                      { shallow: true }
+                    );
+                  }}
+                >
+                  <DropdownMenuRadioItem value="">All</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="parking_lot">Parking Lot</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="private_parking">Private Parking</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Instant Booking Filter */}
+            {instantBooking && (
+              <Button
+                variant="outline"
+                className="rounded-full pl-4 pr-4 flex items-center gap-2 h-9 bg-white"
+                onClick={() => {
+                  router.push(
+                    {
+                      pathname: "/search",
+                      query: {
+                        ...router.query,
+                        instantBooking: undefined,
+                      },
+                    },
+                    undefined,
+                    { shallow: true }
+                  );
+                }}
+              >
+                <span>Instant Booking</span>
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+            {!instantBooking && (
+              <Button
+                variant="outline"
+                className="rounded-full pl-4 pr-4 flex items-center gap-2 h-9 bg-white"
+                onClick={() => {
+                  router.push(
+                    {
+                      pathname: "/search",
+                      query: {
+                        ...router.query,
+                        instantBooking: "true",
+                      },
+                    },
+                    undefined,
+                    { shallow: true }
+                  );
+                }}
+              >
+                <span>Instant Booking</span>
+              </Button>
+            )}
           </div>
         </div>
       </div>

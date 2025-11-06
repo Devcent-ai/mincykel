@@ -13,8 +13,11 @@ router.post("/run-cleanup", bookingController.runCleanup);
 
 router.get("/my-bookings", authorization, bookingController.getMyBookings);
 
+// get invoice and lease agreement (must be before /:id route)
+router.get("/:id/invoice", authorization, bookingController.downloadInvoice);
+router.get("/:id/lease-agreement", authorization, bookingController.downloadLeaseAgreement);
+
 // get invoice
 router.get("/:id", authorization, bookingController.getOne);
-router.get("/:id/invoice", authorization, bookingController.downloadInvoice);
 
 export default router;
