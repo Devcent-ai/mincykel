@@ -109,7 +109,7 @@ const picturesSchema = formSchema.pick({
 
 type FormValues = z.infer<typeof formSchema>;
 
-export default function BikeForm({ bike }: { bike?: any }) {
+export default function BikeForm({ bike, mode }: { bike?: any; mode?: string }) {
   const [currentStep, setCurrentStep] = useState<FormStep>("category");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -254,7 +254,23 @@ export default function BikeForm({ bike }: { bike?: any }) {
     <div className="max-w-6xl min-h-[70vh] mt-4 mx-auto px-4 py-5">
       <div className="max-w-4xl">
         <div className="py-3">
-          <h4 className="font-semibold text-xl">List my bike or accessory</h4>
+          <h4 className="font-semibold text-xl">
+            {mode === "register" 
+              ? "Register your bike" 
+              : mode === "rent" 
+              ? "Rent out your bike" 
+              : "List my bike or accessory"}
+          </h4>
+          {mode === "register" && (
+            <p className="text-sm text-gray-600 mt-1">
+              Register your bike in our system for safety and ownership tracking
+            </p>
+          )}
+          {mode === "rent" && (
+            <p className="text-sm text-gray-600 mt-1">
+              Make your bike available for rental and start earning
+            </p>
+          )}
         </div>
 
         <div className="mb-8 mt-4">

@@ -213,10 +213,15 @@ export default function Search() {
                   onSelect={setDate}
                   numberOfMonths={2}
                   showOutsideDays={true}
+                  fromDate={new Date()}
+                  fromMonth={new Date()}
+                  defaultMonth={new Date()}
                   disabled={(date) => {
                     const today = new Date();
                     today.setHours(0, 0, 0, 0);
-                    return date < today;
+                    const dateToCheck = new Date(date);
+                    dateToCheck.setHours(0, 0, 0, 0);
+                    return dateToCheck < today;
                   }}
                   className="rounded-md border p-2"
                 />

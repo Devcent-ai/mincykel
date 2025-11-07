@@ -171,14 +171,28 @@ function UserActions() {
       ) : (
         <>
           {user ? (
-            <div className="flex items-center gap-4">
-              <Button
-                onClick={() => {
-                  router.push("/list-bike");
-                }}
-              >
-                Rent out your Bike
-              </Button>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button
+                  onClick={() => {
+                    router.push("/list-bike?mode=register");
+                  }}
+                  variant="outline"
+                  size="sm"
+                  className="h-[34px] text-sm whitespace-nowrap"
+                >
+                  Register your bike
+                </Button>
+                <Button
+                  onClick={() => {
+                    router.push("/list-bike?mode=rent");
+                  }}
+                  size="sm"
+                  className="h-[34px] text-sm whitespace-nowrap"
+                >
+                  Rent out your bike
+                </Button>
+              </div>
 
               <Profile />
             </div>

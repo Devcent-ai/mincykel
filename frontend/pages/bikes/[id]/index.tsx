@@ -41,35 +41,128 @@ import { GetServerSideProps } from "next";
 import getFileUrl from "@/lib/getFileUrl";
 import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
-import { differenceInCalendarDays, format } from "date-fns";
+import { differenceInCalendarDays, format, differenceInHours, addMinutes } from "date-fns";
 import { DateRange } from "react-day-picker";
 import accessories from "@/data/accessories";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 export const getServerSideProps = (async (context) => {
-  const { id } = context.params;
-  // Fetch data from external API
-  const { data } = await axios.get(
-    process.env.NEXT_PUBLIC_API_URL + `/api/bikes/${id}`
-  );
+  try {
+    const { id } = context.params;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    
+    if (!id || typeof id !== "string") {
+      return {
+        notFound: true,
+      };
+    }
+    
+    // Fetch data from external API with timeout
+    const response = await axios.get(`${apiUrl}/api/bikes/${id}`, {
+      timeout: 10000, // 10 second timeout
+      validateStatus: (status) => status < 500, // Don't throw on 4xx errors
+    });
+    
+    // Check if request was successful
+    if (response.status === 404) {
+      return {
+        notFound: true,
+      };
+    }
+    
+    if (response.status >= 400) {
+      console.error(`API returned error status ${response.status}:`, response.data);
+      return {
+        props: { bike: null, error: `Failed to load bike: ${response.status}` },
+      };
+    }
+    
+    // Extract bike data from response
+    // Response structure: { data: { data: bike } } or { data: bike }
+    const bike = response.data?.data || response.data || null;
+    
+    if (!bike) {
+      return {
+        notFound: true,
+      };
+    }
+    
+    // Pass data to the page via props
+    return { props: { bike } };
+  } catch (error: any) {
+    console.error("Error fetching bike data:", error);
+    
+    // Handle network errors
+    if (error.code === "ECONNREFUSED" || error.code === "ETIMEDOUT") {
+      console.error("Backend server is not running or not accessible at:", process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000");
+      return {
+        props: { 
+          bike: null, 
+          error: "Backend server is not running. Please start the server and try again." 
+        },
+      };
+    }
+    
+    // If bike not found, return 404
+    if (error.response?.status === 404) {
+      return {
+        notFound: true,
+      };
+    }
+    
+    // For other errors, return empty bike to allow page to render with error handling
+    return {
+      props: { bike: null, error: error.message || "Failed to load bike data" },
+    };
+  }
+}) satisfies GetServerSideProps<{ bike: any; error?: string }>;
 
-  const bike = await data?.data;
-  // Pass data to the page via props
-  return { props: { bike } };
-}) satisfies GetServerSideProps<{ bike: any }>;
-
-export default function BikeDetails({ bike: bikeData }: { bike: any }) {
+export default function BikeDetails({ bike: bikeData, error: serverError }: { bike: any; error?: string }) {
   const [activeImage, setActiveImage] = useState(0);
+  const router = useRouter();
 
   const { data: bike, refetch } = useQuery({
-    queryKey: ["bike", bikeData.id],
+    queryKey: ["bike", bikeData?.id],
     queryFn: async () => {
+      if (!bikeData?.id) return null;
       const { data } = await api.get(`/bikes/${bikeData.id}`);
       return data?.data;
     },
     initialData: bikeData,
+    enabled: !!bikeData?.id,
   });
+
+  // Handle server errors
+  if (serverError) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        <div className="text-center py-12">
+          <CircleAlert className="h-16 w-16 text-red-500 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold mb-4">Error Loading Bike</h1>
+          <p className="text-gray-600 mb-6">{serverError}</p>
+          <div className="flex gap-4 justify-center">
+            <Button onClick={() => router.push("/")}>Go to Home</Button>
+            <Button variant="outline" onClick={() => router.reload()}>Retry</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Handle case where bike data is not available
+  if (!bike && !bikeData) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        <div className="text-center py-12">
+          <h1 className="text-2xl font-bold mb-4">Bike not found</h1>
+          <p className="text-gray-600 mb-6">The bike you're looking for doesn't exist or has been removed.</p>
+          <Button onClick={() => router.push("/")}>Go to Home</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
@@ -232,35 +325,149 @@ function BikeHeader({
 }
 
 function BookingForm({ bike }: any) {
-  const [pickupTime, setPickupTime] = useState("14:00");
-  const [returnTime, setReturnTime] = useState("12:00");
+  const [pickupTime, setPickupTime] = useState("");
+  const [returnTime, setReturnTime] = useState("");
 
   const id = useId();
   const [date, setDate] = useState<DateRange | undefined>();
-  const pricePerDay = bike?.dailyRate;
-  const pricePerWeek = bike?.dailyRate * 7;
+  
+  // Get hourly rate (dailyRate / 6) or use hourlyRate if available
+  // Ensure values are numbers (database might return strings)
+  const dailyRateNum = bike?.dailyRate ? parseFloat(String(bike.dailyRate)) : 0;
+  const hourlyRateNum = bike?.hourlyRate ? parseFloat(String(bike.hourlyRate)) : 0;
+  const hourlyRate = hourlyRateNum > 0 ? hourlyRateNum : (dailyRateNum > 0 ? dailyRateNum / 6 : 0);
+  const pricePerDay = dailyRateNum;
+  const pricePerWeek = dailyRateNum * 7;
+  
+  // Ensure hourlyRate is always a valid number
+  const safeHourlyRate = isNaN(hourlyRate) || hourlyRate <= 0 ? 0 : hourlyRate;
 
-  const days =
-    date?.from && date?.to ? differenceInCalendarDays(date.to, date.from) : 0;
+  // Check if dates are selected (both pickup and return)
+  const datesSelected = !!(date?.from && date?.to);
 
-  const dayPrice = days * pricePerDay;
+  // Get minimum pickup time (15 minutes from now if booking today)
+  const getMinPickupTime = () => {
+    if (!date?.from) return "";
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const pickupDate = new Date(date.from);
+    pickupDate.setHours(0, 0, 0, 0);
+    
+    // If booking for today, add 15 minutes to current time
+    if (pickupDate.getTime() === today.getTime()) {
+      const now = new Date();
+      const minTime = addMinutes(now, 15);
+      const hours = minTime.getHours().toString().padStart(2, "0");
+      const minutes = minTime.getMinutes().toString().padStart(2, "0");
+      return `${hours}:${minutes}`;
+    }
+    
+    return "00:00"; // Future dates can start from midnight
+  };
+
+  const minPickupTime = getMinPickupTime();
+
+  // Calculate hours between pickup and return
+  const calculateHours = () => {
+    if (!date?.from || !date?.to || !pickupTime || !returnTime) return 0;
+    
+    // Create full datetime objects
+    const pickupDateTime = new Date(date.from);
+    const [pickupHours, pickupMinutes] = pickupTime.split(':').map(Number);
+    pickupDateTime.setHours(pickupHours, pickupMinutes, 0, 0);
+    
+    const returnDateTime = new Date(date.to);
+    const [returnHours, returnMinutes] = returnTime.split(':').map(Number);
+    returnDateTime.setHours(returnHours, returnMinutes, 0, 0);
+    
+    // Check if return is after pickup
+    if (returnDateTime <= pickupDateTime) {
+      return 0; // Invalid booking
+    }
+    
+    // Calculate difference in hours (round up to nearest hour, minimum 1 hour)
+    const hoursDiff = differenceInHours(returnDateTime, pickupDateTime);
+    const minutesDiff = (returnDateTime.getMinutes() - pickupDateTime.getMinutes());
+    
+    // Round up if there are extra minutes
+    const totalHours = hoursDiff + (minutesDiff > 0 ? 1 : 0);
+    
+    return Math.max(1, totalHours); // Minimum 1 hour
+  };
+
+  const hours = calculateHours();
+  const hourlyPrice = hours * safeHourlyRate;
   const dailyDiscount = bike?.dailyDiscount || 0;
 
-  const dailyDiscountRate = pricePerDay * (dailyDiscount / 100);
+  // Apply discount if applicable (based on hours, similar to daily discount logic)
+  const discountAmount = dailyDiscount > 0 ? (hourlyPrice * (dailyDiscount / 100)) : 0;
+  const total = hourlyPrice - discountAmount;
 
-  const totalDiscount = dailyDiscountRate * days;
-
-  const total = dayPrice - totalDiscount;
+  // Validate booking before submission
+  const validateBooking = () => {
+    if (!date?.from || !date?.to) {
+      return "Please select both start and end dates";
+    }
+    
+    if (!pickupTime || !returnTime) {
+      return "Please select both pickup and return times";
+    }
+    
+    // Validate 15-minute minimum if booking for today
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const pickupDate = new Date(date.from);
+    pickupDate.setHours(0, 0, 0, 0);
+    
+    if (pickupDate.getTime() === today.getTime()) {
+      const now = new Date();
+      const minTime = addMinutes(now, 15);
+      const pickupDateTime = new Date(date.from);
+      const [pickupHours, pickupMinutes] = pickupTime.split(':').map(Number);
+      pickupDateTime.setHours(pickupHours, pickupMinutes, 0, 0);
+      
+      if (pickupDateTime < minTime) {
+        const minTimeStr = format(minTime, "HH:mm");
+        return `Pickup time must be at least 15 minutes from now (${minTimeStr})`;
+      }
+    }
+    
+    if (hours === 0) {
+      return "Return time must be after pickup time";
+    }
+    
+    if (total <= 0) {
+      return "Invalid booking amount. Please check your dates and times.";
+    }
+    
+    return null;
+  };
 
   const requestPaymentCheckoutMutation = useMutation({
     mutationFn: async () => {
+      const validationError = validateBooking();
+      if (validationError) {
+        throw new Error(validationError);
+      }
+
+      // Create full datetime objects for start and end times
+      const pickupDateTime = new Date(date.from);
+      const [pickupHours, pickupMinutes] = pickupTime.split(':').map(Number);
+      pickupDateTime.setHours(pickupHours, pickupMinutes, 0, 0);
+      
+      const returnDateTime = new Date(date.to);
+      const [returnHours, returnMinutes] = returnTime.split(':').map(Number);
+      returnDateTime.setHours(returnHours, returnMinutes, 0, 0);
+
       const { data } = await api.post("/booking/create", {
         bikeId: bike.id,
         totalAmount: total,
-        startTime: date?.from,
-        endTime: date?.to,
-        discountAmount: dailyDiscount,
-        days,
+        startTime: pickupDateTime.toISOString(),
+        endTime: returnDateTime.toISOString(),
+        discountAmount: discountAmount,
+        hours: hours, // Send hours instead of days
+        days: Math.ceil(hours / 24), // Keep days for backward compatibility
         pickupTime,
         returnTime,
       });
@@ -268,22 +475,36 @@ function BookingForm({ bike }: any) {
       return data;
     },
     onSuccess: (data) => {
+      setBookingError(null);
       window.location.href = data.url;
     },
     onError: (error: any) => {
-      toast.error(error?.response?.data?.message || "Something went wrong");
-      setBookingError(error?.response?.data?.message || "Something went wrong");
+      // Extract error message from various possible locations
+      const errorMessage = 
+        error?.response?.data?.message || 
+        error?.message || 
+        error?.response?.data?.error ||
+        "Something went wrong. Please check your booking details and try again.";
+      toast.error(errorMessage);
+      setBookingError(errorMessage);
     },
   });
 
   const [bookingError, setBookingError] = useState<string | null>(null);
+  
+  // Clear error when dates or times change
+  React.useEffect(() => {
+    if (bookingError) {
+      setBookingError(null);
+    }
+  }, [date, pickupTime, returnTime]);
 
   return (
     <div className="bg-white p-4 pt-3 rounded-lg border">
       <div className="flex justify-between items-start mb-6">
         <div>
           <div className="text-xl font-bold text-primary">
-            {parseFloat(pricePerDay).toFixed(1)}$ / day
+            {pricePerDay.toFixed(1)}$ / day
           </div>
           <div className="text-gray-600">${pricePerWeek.toFixed(1)} / week</div>
         </div>
@@ -330,7 +551,21 @@ function BookingForm({ bike }: any) {
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
-                <Calendar mode="range" selected={date} onSelect={setDate} />
+                <Calendar
+                  mode="range"
+                  selected={date}
+                  onSelect={setDate}
+                  fromDate={new Date()}
+                  fromMonth={new Date()}
+                  defaultMonth={new Date()}
+                  disabled={(date) => {
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const dateToCheck = new Date(date);
+                    dateToCheck.setHours(0, 0, 0, 0);
+                    return dateToCheck < today;
+                  }}
+                />
               </PopoverContent>
             </Popover>
           </div>
@@ -344,9 +579,29 @@ function BookingForm({ bike }: any) {
             <Input
               type="time"
               value={pickupTime}
-              onChange={(e) => setPickupTime(e.target.value)}
-              className="w-full py-2 px-4 border rounded-lg"
+              min={minPickupTime}
+              disabled={!datesSelected}
+              onChange={(e) => {
+                setPickupTime(e.target.value);
+                setBookingError(null);
+              }}
+              placeholder={datesSelected ? "Select time" : "Select dates first"}
+              className={cn(
+                "w-full py-2 px-4 border rounded-lg",
+                !datesSelected && "bg-gray-100 cursor-not-allowed",
+                hours === 0 && datesSelected && "border-red-500"
+              )}
             />
+            {!datesSelected && (
+              <p className="text-xs text-gray-500 mt-1">
+                Select dates first
+              </p>
+            )}
+            {datesSelected && minPickupTime && date?.from && (
+              <p className="text-xs text-gray-500 mt-1">
+                Minimum: {minPickupTime} (15 min from now)
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">
@@ -355,27 +610,66 @@ function BookingForm({ bike }: any) {
             <Input
               type="time"
               value={returnTime}
-              onChange={(e) => setReturnTime(e.target.value)}
-              className="w-full py-2 px-4 border rounded-lg"
+              disabled={!datesSelected || !pickupTime}
+              min={pickupTime || undefined}
+              onChange={(e) => {
+                setReturnTime(e.target.value);
+                setBookingError(null);
+              }}
+              placeholder={!datesSelected ? "Select dates first" : !pickupTime ? "Select pickup time first" : "Select time"}
+              className={cn(
+                "w-full py-2 px-4 border rounded-lg",
+                (!datesSelected || !pickupTime) && "bg-gray-100 cursor-not-allowed",
+                hours === 0 && datesSelected && pickupTime && returnTime && "border-red-500"
+              )}
             />
+            {!datesSelected && (
+              <p className="text-xs text-gray-500 mt-1">
+                Select dates first
+              </p>
+            )}
+            {datesSelected && !pickupTime && (
+              <p className="text-xs text-gray-500 mt-1">
+                Select pickup time first
+              </p>
+            )}
+            {hours === 0 && datesSelected && pickupTime && returnTime && (
+              <p className="text-xs text-red-500 mt-1">
+                Return time must be after pickup time
+              </p>
+            )}
           </div>
         </div>
 
         <div className="space-y-2">
-          <div className="flex justify-between">
-            <span>
-              ${pricePerDay} x {days} day(s)
-            </span>
-            <span>$ {dayPrice} </span>
-          </div>
-          <div className="flex justify-between text-green-600">
-            <span>Discount {days} day(s)</span>
-            <span>$ {totalDiscount || 0} </span>
-          </div>
-          <div className="flex justify-between font-semibold text-base pt-2 border-t">
-            <span>Total</span>
-            <span>{total || 0} $</span>
-          </div>
+          {hours > 0 ? (
+            <>
+              <div className="flex justify-between">
+                <span>
+                  ${safeHourlyRate.toFixed(2)}/hr x {hours} hour{hours !== 1 ? 's' : ''}
+                </span>
+                <span>$ {hourlyPrice.toFixed(2)} </span>
+              </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-green-600">
+                  <span>Discount</span>
+                  <span>$ {discountAmount.toFixed(2)} </span>
+                </div>
+              )}
+              <div className="flex justify-between font-semibold text-base pt-2 border-t">
+                <span>Total</span>
+                <span>{total.toFixed(2)} $</span>
+              </div>
+            </>
+          ) : (
+            <div className="text-sm text-gray-500 text-center py-2">
+              {!datesSelected 
+                ? "Select dates to see pricing"
+                : !pickupTime || !returnTime
+                ? "Select pickup and return times"
+                : "Please ensure return time is after pickup time"}
+            </div>
+          )}
         </div>
 
         {bookingError && (
@@ -392,13 +686,27 @@ function BookingForm({ bike }: any) {
         )}
 
         <Button
-          onClick={() => requestPaymentCheckoutMutation.mutate()}
+          onClick={() => {
+            const validationError = validateBooking();
+            if (validationError) {
+              setBookingError(validationError);
+              toast.error(validationError);
+              return;
+            }
+            requestPaymentCheckoutMutation.mutate();
+          }}
           disabled={
-            requestPaymentCheckoutMutation.isLoading || !date?.from || !date?.to
+            requestPaymentCheckoutMutation.isPending || 
+            !date?.from || 
+            !date?.to || 
+            !pickupTime ||
+            !returnTime ||
+            hours === 0 ||
+            total <= 0
           }
           className="w-full"
         >
-          {requestPaymentCheckoutMutation.isLoading && (
+          {requestPaymentCheckoutMutation.isPending && (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           )}
           Book Bike Now
@@ -776,7 +1084,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAuth } from "@/context/auth.context";
-import { toast } from "sonner";
 
 function ReviewDialog({
   open,
@@ -983,11 +1290,11 @@ function ReviewDialog({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={uploadMutation?.isLoading}
+                disabled={uploadMutation?.isPending}
                 className="text-slate-700 mt-3 border-slate-300 hover:bg-slate-50"
                 onClick={() => inputRef.current?.click()}
               >
-                {uploadMutation?.isLoading ? (
+                {uploadMutation?.isPending ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 ) : (
                   <Paperclip className="w-4 h-4 mr-2" />

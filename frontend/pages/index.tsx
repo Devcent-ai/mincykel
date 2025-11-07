@@ -71,7 +71,10 @@ function SearchBar() {
     quantity?: string;
   }>({});
 
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+
   const handleSearch = () => {
+    setHasAttemptedSubmit(true);
     const newErrors: typeof errors = {};
 
     // Validate address
@@ -104,11 +107,19 @@ function SearchBar() {
 
     // If there are errors, don't proceed
     if (Object.keys(newErrors).length > 0) {
+      // Scroll to first error field for better UX
+      setTimeout(() => {
+        const firstErrorField = document.querySelector('[class*="border-red-500"]');
+        if (firstErrorField) {
+          firstErrorField.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 100);
       return;
     }
 
     // Clear errors and proceed with search
     setErrors({});
+    setHasAttemptedSubmit(false);
     router.push(
       `/search?address=${
         address?.formatted_address
@@ -134,11 +145,18 @@ function SearchBar() {
   return (
     <>
       <div className="flex flex-col sm:flex-row items-center gap-4 bg-white rounded-lg sm:rounded-full p-2 shadow-lg max-w-4xl mx-auto">
-        <div className="flex-1 sm:border-l-0 sm:border-r-0 sm:rounded-none sm:border-y-0 rounded-lg text-sm sm:w-fit border w-full sm:bg-white bg-slate-100 flex flex-col">
+        <div className={cn(
+          "flex-1 sm:border-l-0 sm:border-r-0 sm:rounded-none sm:border-y-0 rounded-lg text-sm sm:w-fit border w-full sm:bg-white bg-slate-100 flex flex-col transition-colors",
+          errors.address && "border-red-500"
+        )}>
           <div className="flex items-center px-4">
-            <Search className="h-5 w-5 text-gray-400" />
+            <Search className={cn(
+              "h-5 w-5",
+              errors.address ? "text-red-400" : "text-gray-400"
+            )} />
             <Autocomplete
               apiKey={"AIzaSyDmgrmJuvPpY95DES70wZfBFJMh4E-6xcc"}
+              placeholder="Enter a location"
               onPlaceSelected={(place) => {
                 setAddress({
                   formatted_address: place?.formatted_address,
@@ -154,19 +172,24 @@ function SearchBar() {
                 types: ["geocode"], // Focus on geographic addresses
                 fields: ["address_components", "geometry", "formatted_address"],
                 strictBounds: false,
+                componentRestrictions: { country: [] },
               }}
               className={cn(
                 "w-full bg-transparent p-2 focus:outline-none",
-                errors.address && "border-red-500"
+                errors.address && "text-red-500"
               )}
+              style={{ width: "100%" }}
             />
           </div>
           {errors.address && (
-            <p className="text-xs text-red-500 px-4 pb-1">{errors.address}</p>
+            <p className="text-xs text-red-500 px-4 pb-1 font-medium">{errors.address}</p>
           )}
         </div>
 
-        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col">
+        <div className={cn(
+          "flex-1 sm:border-r-0 sm:rounded-none sm:border-y-0 rounded-lg text-sm sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col transition-colors",
+          errors.date && "border-red-500"
+        )}>
           <Popover>
             <PopoverTrigger asChild>
               <a className={cn(
@@ -200,28 +223,36 @@ function SearchBar() {
                 numberOfMonths={2}
                 pagedNavigation
                 showOutsideDays={false}
+                fromDate={new Date()}
+                fromMonth={new Date()}
+                defaultMonth={new Date()}
                 disabled={(date) => {
                   const today = new Date();
                   today.setHours(0, 0, 0, 0);
-                  return date < today;
+                  const dateToCheck = new Date(date);
+                  dateToCheck.setHours(0, 0, 0, 0);
+                  return dateToCheck < today;
                 }}
                 className="rounded-md border p-2"
               />
             </PopoverContent>
           </Popover>
           {errors.date && (
-            <p className="text-xs text-red-500 px-4 pb-1">{errors.date}</p>
+            <p className="text-xs text-red-500 px-4 pb-1 font-medium">{errors.date}</p>
           )}
         </div>
 
-        <div className="flex-1  sm:border-r-0 sm:rounded-none sm:border-y-0  !border-l rounded-lg  text-sm  sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col">
+        <div className={cn(
+          "flex-1 sm:border-r-0 sm:rounded-none sm:border-y-0 !border-l rounded-lg text-sm sm:w-fit border sm:bg-white w-full bg-slate-100 flex flex-col transition-colors",
+          errors.quantity && "border-red-500"
+        )}>
           <input
             type="number"
             placeholder="Number of bikes"
             min="1"
             className={cn(
               "w-full p-2 bg-transparent focus:outline-none",
-              errors.quantity && "border-red-500"
+              errors.quantity && "text-red-500"
             )}
             value={quantity}
             onChange={(e) => {
@@ -233,16 +264,18 @@ function SearchBar() {
             }}
           />
           {errors.quantity && (
-            <p className="text-xs text-red-500 px-4 pb-1">{errors.quantity}</p>
+            <p className="text-xs text-red-500 px-4 pb-1 font-medium">{errors.quantity}</p>
           )}
         </div>
 
         <button
           onClick={handleSearch}
           className={cn(
-            "bg-primary hover:bg-[#307448] sm:w-fit w-full text-white px-6 py-2 rounded-full cursor-pointer transition-colors",
-            !isFormValid() && "opacity-50 cursor-not-allowed"
+            "bg-primary hover:bg-[#307448] sm:w-fit w-full text-white px-6 py-2 rounded-full cursor-pointer transition-all duration-200",
+            !isFormValid() && hasAttemptedSubmit && "animate-pulse ring-2 ring-red-400 ring-offset-2",
+            !isFormValid() && !hasAttemptedSubmit && "opacity-90"
           )}
+          title={!isFormValid() ? "Please fill in all required fields" : ""}
         >
           Search
         </button>
@@ -349,31 +382,150 @@ interface City {
 }
 
 const cities: any[] = [
+  // Popular Swedish Cities
   {
-    name: "Kigali",
-    country: "Rwanda",
+    name: "Stockholm",
+    country: "Sweden",
     meta: {
-      formatted_address: "Kigali, Rwanda",
-      latitude: -1.9440727,
-      longitude: 30.0618851,
+      formatted_address: "Stockholm, Sweden",
+      latitude: 59.3293,
+      longitude: 18.0686,
     },
   },
   {
-    name: "Gisenyi",
-    country: "Rwanda",
+    name: "Göteborg",
+    country: "Sweden",
     meta: {
-      formatted_address: "Gisenyi, Rwanda",
-      latitude: -1.6990482,
-      longitude: 29.2560996,
+      formatted_address: "Göteborg, Sweden",
+      latitude: 57.7089,
+      longitude: 11.9746,
     },
   },
+  {
+    name: "Malmö",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Malmö, Sweden",
+      latitude: 55.6059,
+      longitude: 13.0007,
+    },
+  },
+  {
+    name: "Uppsala",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Uppsala, Sweden",
+      latitude: 59.8586,
+      longitude: 17.6389,
+    },
+  },
+  {
+    name: "Lund",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Lund, Sweden",
+      latitude: 55.7029,
+      longitude: 13.1929,
+    },
+  },
+  {
+    name: "Västerås",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Västerås, Sweden",
+      latitude: 59.6099,
+      longitude: 16.5448,
+    },
+  },
+  {
+    name: "Örebro",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Örebro, Sweden",
+      latitude: 59.2741,
+      longitude: 15.2066,
+    },
+  },
+  {
+    name: "Linköping",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Linköping, Sweden",
+      latitude: 58.4108,
+      longitude: 15.6214,
+    },
+  },
+  {
+    name: "Helsingborg",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Helsingborg, Sweden",
+      latitude: 56.0467,
+      longitude: 12.6945,
+    },
+  },
+  {
+    name: "Jönköping",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Jönköping, Sweden",
+      latitude: 57.7815,
+      longitude: 14.1562,
+    },
+  },
+  {
+    name: "Norrköping",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Norrköping, Sweden",
+      latitude: 58.5877,
+      longitude: 16.1924,
+    },
+  },
+  {
+    name: "Umeå",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Umeå, Sweden",
+      latitude: 63.8258,
+      longitude: 20.2630,
+    },
+  },
+  {
+    name: "Gävle",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Gävle, Sweden",
+      latitude: 60.6749,
+      longitude: 17.1413,
+    },
+  },
+  {
+    name: "Karlstad",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Karlstad, Sweden",
+      latitude: 59.3793,
+      longitude: 13.5036,
+    },
+  },
+  {
+    name: "Luleå",
+    country: "Sweden",
+    meta: {
+      formatted_address: "Luleå, Sweden",
+      latitude: 65.5842,
+      longitude: 22.1547,
+    },
+  },
+  // Major European Cities
   {
     name: "Amsterdam",
     country: "Netherlands",
     meta: {
       formatted_address: "Amsterdam, Netherlands",
-      latitude: 52.3675734,
-      longitude: 4.9041389,
+      latitude: 52.3676,
+      longitude: 4.9041,
     },
   },
   {
@@ -381,44 +533,8 @@ const cities: any[] = [
     country: "Spain",
     meta: {
       formatted_address: "Barcelona, Spain",
-      latitude: 41.3873974,
-      longitude: 2.168568,
-    },
-  },
-  {
-    name: "Vannes",
-    country: "France",
-    meta: {
-      formatted_address: "Vannes, France",
-      latitude: 47.65861659999999,
-      longitude: -2.7599022,
-    },
-  },
-  {
-    name: "Hamburg",
-    country: "Germany",
-    meta: {
-      formatted_address: "Hamburg, Germany",
-      latitude: 53.5488282,
-      longitude: 9.987170299999999,
-    },
-  },
-  {
-    name: "Motala",
-    country: "Sweden",
-    meta: {
-      formatted_address: "Motala, Sweden",
-      latitude: 58.5380335,
-      longitude: 15.0470936,
-    },
-  },
-  {
-    name: "München",
-    country: "Germany",
-    meta: {
-      formatted_address: "Munich, Germany",
-      latitude: 48.1351253,
-      longitude: 11.5819806,
+      latitude: 41.3851,
+      longitude: 2.1734,
     },
   },
   {
@@ -426,116 +542,26 @@ const cities: any[] = [
     country: "France",
     meta: {
       formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
+      latitude: 48.8566,
+      longitude: 2.3522,
     },
   },
   {
-    name: "ÎLE d'ARZ",
-    country: "France",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Palma",
-    country: "Spain",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Split",
-    country: "Croatia",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Málaga",
-    country: "Spain",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Alcúdia",
-    country: "Spain",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Mauguio",
-    country: "France",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Playa Blanca",
-    country: "Spain",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "San Bartolomé de Tirajana",
-    country: "Spain",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Dresden",
+    name: "Hamburg",
     country: "Germany",
     meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
+      formatted_address: "Hamburg, Germany",
+      latitude: 53.5511,
+      longitude: 9.9937,
     },
   },
   {
-    name: "Noirmoutier-en-l'Île",
-    country: "France",
+    name: "München",
+    country: "Germany",
     meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Wien",
-    country: "Austria",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
-    },
-  },
-  {
-    name: "Meran",
-    country: "Italy",
-    meta: {
-      formatted_address: "Paris, France",
-      latitude: 48.8575475,
-      longitude: 2.3513765,
+      formatted_address: "Munich, Germany",
+      latitude: 48.1351,
+      longitude: 11.5820,
     },
   },
 ];

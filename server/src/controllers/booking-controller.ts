@@ -67,6 +67,7 @@ export class BookingController {
       totalAmount,
       discountAmount = 0,
       days,
+      hours, // New: hours parameter for hourly pricing
       pickupTime,
       returnTime,
       intendedUse,
@@ -77,13 +78,124 @@ export class BookingController {
 
     const userId = request?.user?.id;
 
+    // Validate required fields
+    if (!userId) {
+      throw new BadRequestError("User authentication required");
+    }
+
+    if (!bikeId) {
+      throw new BadRequestError("Bike ID is required");
+    }
+
+    if (!startTime || !endTime) {
+      throw new BadRequestError("Start time and end time are required");
+    }
+
+    if (!totalAmount || totalAmount <= 0) {
+      throw new BadRequestError("Valid total amount is required. Please check your booking details.");
+    }
+
+    // Validate discount amount is not negative and not greater than total
+    if (discountAmount < 0) {
+      throw new BadRequestError("Discount amount cannot be negative.");
+    }
+    
+    if (discountAmount > totalAmount) {
+      throw new BadRequestError("Discount amount cannot exceed total amount.");
+    }
+
+    // Convert dates to Date objects if they're strings
+    let startDate = startTime instanceof Date ? startTime : new Date(startTime);
+    let endDate = endTime instanceof Date ? endTime : new Date(endTime);
+
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+      throw new BadRequestError("Invalid date format. Please ensure dates are valid.");
+    }
+
+    // Ensure dates are not in the past (allow current date)
+    const now = new Date();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startDateOnly = new Date(startDate);
+    startDateOnly.setHours(0, 0, 0, 0);
+    
+    // Check if start date is in the past (not including today)
+    if (startDateOnly < today) {
+      throw new BadRequestError("Start date cannot be in the past. Please select today or a future date.");
+    }
+
+    // Validate 15-minute minimum buffer if booking for today
+    if (startDateOnly.getTime() === today.getTime()) {
+      const minTime = new Date(now.getTime() + 15 * 60 * 1000); // 15 minutes from now
+      if (startDate < minTime) {
+        throw new BadRequestError(
+          `Pickup time must be at least 15 minutes from now. Minimum time: ${minTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+        );
+      }
+    }
+
+    // If pickupTime and returnTime are provided, combine them with the dates
+    if (pickupTime && returnTime) {
+      try {
+        // Parse pickup time (format: "HH:MM" or "HH:MM:SS")
+        const pickupTimeParts = pickupTime.split(':');
+        const pickupHours = parseInt(pickupTimeParts[0] || "0", 10);
+        const pickupMinutes = parseInt(pickupTimeParts[1] || "0", 10);
+        
+        if (isNaN(pickupHours) || isNaN(pickupMinutes) || pickupHours < 0 || pickupHours > 23 || pickupMinutes < 0 || pickupMinutes > 59) {
+          throw new BadRequestError("Invalid pickup time format. Please use HH:MM format.");
+        }
+        
+        startDate = new Date(startDate);
+        startDate.setHours(pickupHours, pickupMinutes, 0, 0);
+
+        // Parse return time (format: "HH:MM" or "HH:MM:SS")
+        const returnTimeParts = returnTime.split(':');
+        const returnHours = parseInt(returnTimeParts[0] || "0", 10);
+        const returnMinutes = parseInt(returnTimeParts[1] || "0", 10);
+        
+        if (isNaN(returnHours) || isNaN(returnMinutes) || returnHours < 0 || returnHours > 23 || returnMinutes < 0 || returnMinutes > 59) {
+          throw new BadRequestError("Invalid return time format. Please use HH:MM format.");
+        }
+        
+        endDate = new Date(endDate);
+        endDate.setHours(returnHours, returnMinutes, 0, 0);
+      } catch (error: any) {
+        // If it's already a BadRequestError, rethrow it
+        if (error instanceof BadRequestError) {
+          throw error;
+        }
+        // If time parsing fails, use dates as-is
+        console.warn("Failed to parse pickup/return times, using dates only:", error);
+      }
+    }
+
+    if (endDate <= startDate) {
+      const startTimeStr = startDate.toLocaleString();
+      const endTimeStr = endDate.toLocaleString();
+      throw new BadRequestError(
+        `End time (${endTimeStr}) must be after start time (${startTimeStr}). Please ensure return time is after pickup time.`
+      );
+    }
+
+    // Validate that booking duration is reasonable (e.g., not more than 1 year)
+    const maxDuration = 365 * 24 * 60 * 60 * 1000; // 1 year in milliseconds
+    const duration = endDate.getTime() - startDate.getTime();
+    if (duration > maxDuration) {
+      throw new BadRequestError("Booking duration cannot exceed 1 year. Please select a shorter period.");
+    }
+
     // Check if bike is available
     const bike = await AppDataSource.getRepository(Bike).findOne({
       where: { id: bikeId },
     });
 
-    if (!bike || bike.status !== BikeStatus.AVAILABLE) {
-      throw new Error("Bike is not available");
+    if (!bike) {
+      throw new BadRequestError("Bike not found");
+    }
+
+    if (bike.status !== BikeStatus.AVAILABLE) {
+      throw new BadRequestError("Bike is not available");
     }
 
     // Check for conflicting bookings
@@ -95,7 +207,7 @@ export class BookingController {
       })
       .andWhere(
         "(booking.startTime < :endTime AND booking.endTime > :startTime)",
-        { startTime, endTime }
+        { startTime: startDate, endTime: endDate }
       )
       .getOne();
 
@@ -105,20 +217,28 @@ export class BookingController {
       );
     }
 
+    // Calculate hours if not provided (for backward compatibility)
+    let calculatedHours = hours;
+    if (!calculatedHours && startDate && endDate) {
+      const diffMs = endDate.getTime() - startDate.getTime();
+      calculatedHours = Math.ceil(diffMs / (1000 * 60 * 60)); // Round up to nearest hour
+      calculatedHours = Math.max(1, calculatedHours); // Minimum 1 hour
+    }
+
     // Create booking
     const bookingData = this.repository.create({
       userId,
       bikeId,
-      startTime,
-      endTime,
-      totalAmount,
-      discountAmount,
+      startTime: startDate,
+      endTime: endDate,
+      totalAmount: parseFloat(totalAmount.toString()),
+      discountAmount: parseFloat((discountAmount || 0).toString()),
       status: BookingStatus.PENDING,
       paymentStatus: PaymentStatus.PENDING,
       expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 minutes
-      days,
-      pickupTime,
-      returnTime,
+      days: days ? parseFloat(days.toString()) : (calculatedHours ? Math.ceil(calculatedHours / 24) : null), // Calculate days from hours if needed
+      pickupTime: pickupTime || null,
+      returnTime: returnTime || null,
       intendedUse: intendedUse || null,
       termsAgreed: termsAgreed || false,
       termsAgreedAt: termsAgreed ? new Date() : null,
@@ -128,39 +248,97 @@ export class BookingController {
 
     const booking = await this.repository.save(bookingData);
 
-    const checkout = await this.checkout(booking, bike);
-
-    return response.json(checkout);
+    try {
+      const checkout = await this.checkout(booking, bike);
+      return response.json(checkout);
+    } catch (error: any) {
+      // If checkout fails, delete the booking to prevent orphaned records
+      await this.repository.remove(booking);
+      throw error; // Re-throw to be handled by error middleware
+    }
   });
 
   checkout = async (booking: Booking, bike: Bike) => {
-    const stripe = getStripe();
-    const lineItems = [
-      {
-        price_data: {
-          currency: "usd",
-          product_data: {
-            name: bike.brand + " | " + bike.model,
-            description: bike.description,
-            images: [getFileUrl(bike.images[0]["path"])],
+    try {
+      // Validate Stripe configuration early
+      if (!process.env.STRIPE_SECRET_KEY) {
+        throw new BadRequestError("Stripe payment is not configured. Please contact support.");
+      }
+
+      const stripe = getStripe();
+
+      // Validate booking amount
+      if (!booking.totalAmount || booking.totalAmount <= 0) {
+        throw new BadRequestError("Invalid booking amount. Please check your booking details.");
+      }
+
+      // Get bike image URL safely
+      let bikeImageUrl = "";
+      if (bike.images && Array.isArray(bike.images) && bike.images.length > 0) {
+        const firstImage = bike.images[0];
+        // bike.images is typed as string[], so firstImage should be a string
+        if (firstImage && typeof firstImage === "string") {
+          bikeImageUrl = getFileUrl(firstImage);
+        } else if (firstImage && typeof firstImage === "object" && firstImage !== null) {
+          // Handle edge case where data might be malformed (object instead of string)
+          const imageObj = firstImage as any;
+          if (imageObj && imageObj.path) {
+            bikeImageUrl = getFileUrl(imageObj.path);
+          }
+        }
+      }
+
+      const lineItems = [
+        {
+          price_data: {
+            currency: "usd",
+            product_data: {
+              name: `${bike.brand || "Bike"} | ${bike.model || "Unknown"}`,
+              description: bike.description || "Bike rental",
+              ...(bikeImageUrl ? { images: [bikeImageUrl] } : {}),
+            },
+            unit_amount: dollarsToCents(booking?.totalAmount || 0), // Amount in cents
           },
-          unit_amount: dollarsToCents(booking?.totalAmount), // Amount in cents
+          quantity: Number(1),
         },
-        quantity: Number(1),
-      },
-    ];
+      ];
 
-    const session = await stripe.checkout.sessions.create({
-      success_url: `${process.env.APP_URL}/checkout_success?bookingId=${booking.id}`,
-      cancel_url: `${process.env.APP_URL}/bikes/${booking?.bikeId}`,
-      line_items: lineItems,
-      mode: "payment",
-      metadata: {
-        bookingId: booking.id,
-      },
-    });
+      // Get APP_URL with fallback
+      const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://localhost:3000";
 
-    return { url: session.url };
+      const session = await stripe.checkout.sessions.create({
+        success_url: `${appUrl}/checkout_success?bookingId=${booking.id}`,
+        cancel_url: `${appUrl}/bikes/${booking?.bikeId}`,
+        line_items: lineItems,
+        mode: "payment",
+        metadata: {
+          bookingId: booking.id.toString(),
+        },
+      });
+
+      if (!session.url) {
+        throw new BadRequestError("Failed to create Stripe checkout session. Please try again.");
+      }
+
+      return { url: session.url };
+    } catch (error: any) {
+      console.error("Checkout error:", error);
+      
+      // If it's already a BadRequestError, rethrow it
+      if (error instanceof BadRequestError) {
+        throw error;
+      }
+      
+      // Handle Stripe-specific errors
+      if (error.type === "StripeInvalidRequestError") {
+        throw new BadRequestError(`Payment error: ${error.message || "Invalid payment request"}`);
+      }
+      
+      // Generic error
+      throw new BadRequestError(
+        error.message || "Failed to create payment session. Please try again."
+      );
+    }
   };
 
   handleWebhook = asyncHandler(async (request: any, response: Response) => {

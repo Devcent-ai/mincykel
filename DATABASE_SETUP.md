@@ -72,6 +72,12 @@ FRONTEND_URL=http://localhost:3000
 
 # API URL
 NEXT_PUBLIC_API_URL=http://localhost:8000
+
+# Stripe Payment Configuration (Required for bookings)
+# Get your keys from: https://dashboard.stripe.com/apikeys
+STRIPE_SECRET_KEY=sk_test_your_stripe_secret_key_here
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret_here
+APP_URL=http://localhost:3000
 ```
 
 **Important:** Replace the following values:
@@ -174,7 +180,19 @@ Examples:
 ## Next Steps
 
 After setting up the database:
-1. Configure frontend environment variables (see `frontend/.env.local`)
-2. Start the frontend server: `cd frontend && npm run dev`
-3. Access the application at `http://localhost:3000`
+1. **Set up Stripe payment** (see `STRIPE_SETUP.md` for detailed instructions)
+   - Get your Stripe API keys from https://dashboard.stripe.com/apikeys
+   - Add `STRIPE_SECRET_KEY` to your `.env` file
+2. Configure frontend environment variables (see `frontend/.env.local`)
+3. Start the frontend server: `cd frontend && npm run dev`
+4. Access the application at `http://localhost:3000`
+
+## Stripe Setup Quick Start
+
+For detailed Stripe setup instructions, see `STRIPE_SETUP.md`. Quick steps:
+
+1. Create a Stripe account at https://stripe.com
+2. Get your test API key from https://dashboard.stripe.com/test/apikeys
+3. Add to `.env`: `STRIPE_SECRET_KEY=sk_test_your_key_here`
+4. Restart your server
 
