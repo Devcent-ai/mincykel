@@ -821,7 +821,7 @@ function LocationStep({
           your bike will ONLY be forwarded when you have confirmed a rental
           request.
         </p>
-        {status === "loading" && (
+        {status === "pending" && (
           <div className="flex justify-center items-center py-16 border rounded-md">
             <Loader2 className="animate-spin text-primary size-6" />
           </div>
