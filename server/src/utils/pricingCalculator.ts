@@ -108,10 +108,19 @@ export function getCurrentSeason(): "high" | "low" {
   return month >= 4 && month <= 9 ? "high" : "low";
 }
 
-export function calculateBikeAge(purchaseDate: Date | null | undefined): number {
+export function calculateBikeAge(
+  purchaseDate: Date | string | null | undefined
+): number {
   if (!purchaseDate) return 0;
   const today = new Date();
-  const purchase = new Date(purchaseDate);
+
+  const purchase =
+    purchaseDate instanceof Date ? purchaseDate : new Date(purchaseDate);
+
+  if (isNaN(purchase.getTime())) {
+    return 0;
+  }
+
   const diffTime = Math.abs(today.getTime() - purchase.getTime());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   return Math.floor(diffDays / 365); // Approximate years
