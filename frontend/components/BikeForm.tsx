@@ -136,8 +136,10 @@ export default function BikeForm({ bike, mode }: { bike?: any; mode?: string }) 
           purchaseReceiptNumber: bike?.purchaseReceiptNumber || "",
           purchaseReceipt: bike?.purchaseReceipt || "",
           condition: bike?.condition || "good",
-          purchaseDate: bike?.purchaseDate ? new Date(bike.purchaseDate).toISOString().split('T')[0] : "",
-          parkingType: bike?.parkingType || "",
+          purchaseDate: bike?.purchaseDate
+            ? new Date(bike.purchaseDate).toISOString().split("T")[0]
+            : "",
+          parkingType: bike?.parkingType ?? undefined,
           description: bike?.description,
           addressId: bike?.address?.id,
           images: bike?.images,
@@ -160,7 +162,7 @@ export default function BikeForm({ bike, mode }: { bike?: any; mode?: string }) 
           purchaseReceipt: "",
           condition: "good",
           purchaseDate: "",
-          parkingType: "",
+          parkingType: undefined,
           description: "",
           addressId: undefined,
           images: [],
