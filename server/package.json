@@ -9,7 +9,9 @@
     "migration:generate": "sh -c 'npx typeorm-ts-node-commonjs migration:generate ./src/database/migrations/$0 -d ./src/data-source.ts'",
     "migration:create": "npx typeorm-ts-node-commonjs migration:create -d ./src/data-source.ts",
     "migration:run": "npx typeorm-ts-node-commonjs migration:run -d ./src/data-source.ts",
-    "migration:revert": "npx typeorm-ts-node-commonjs  migration:revert -d ./src/data-source.ts"
+    "migration:revert": "npx typeorm-ts-node-commonjs  migration:revert -d ./src/data-source.ts",
+    "set-admin": "ts-node scripts/set-admin.ts",
+    "create-admin": "ts-node scripts/create-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.810.0",

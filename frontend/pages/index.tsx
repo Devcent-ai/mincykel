@@ -318,7 +318,7 @@ function FrequentlyBooked() {
                 key={index}
                 className="pl-1 md:basis-1/2 lg:basis-1/4"
               >
-                <div className="p-1">
+                <div className="p-1 h-full">
                   <BikeCard bike={bike} />
                 </div>
               </CarouselItem>
@@ -364,7 +364,7 @@ function RecentryBooked() {
                 key={index}
                 className="pl-1 md:basis-1/2 lg:basis-1/4"
               >
-                <div className="p-1">
+                <div className="p-1 h-full">
                   <BikeCard bike={bike} />
                 </div>
               </CarouselItem>

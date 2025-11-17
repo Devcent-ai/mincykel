@@ -11,9 +11,9 @@ import getFileUrl from "@/lib/getFileUrl";
 
 export default function BikeCard({ bike }) {
   return (
-    <Link href={`/bikes/${bike.id}`}>
-      <Card key={bike.id} className="min-w-[300px]- shadow-none flex-none">
-        <CardHeader className="p-0">
+    <Link href={`/bikes/${bike.id}`} className="h-full block">
+      <Card key={bike.id} className="h-full flex flex-col shadow-none">
+        <CardHeader className="p-0 flex-shrink-0">
           <div className="relative">
             <img
               src={getFileUrl(bike.images[0]?.path)}
@@ -28,7 +28,7 @@ export default function BikeCard({ bike }) {
             )}
           </div>
         </CardHeader>
-        <CardContent className="p-2">
+        <CardContent className="p-2 flex-grow flex flex-col">
           <div className="flex items-start justify-between">
             <h3 className="font-semibold text-sm capitalize">{bike.brand}</h3>
             <div className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
@@ -41,7 +41,7 @@ export default function BikeCard({ bike }) {
             {bike.category} • Size: {bike.size}
           </div>
         </CardContent>
-        <CardFooter className="p-2 pt-0">
+        <CardFooter className="p-2 pt-0 flex-shrink-0">
           <div className="text-base font-semibold">
             ${bike?.dailyRate}
             <span className="text-sm font-normal text-muted-foreground">
